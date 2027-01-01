@@ -9,6 +9,8 @@ for part in $(lsblk -rno PATH,PARTTYPE | awk 'tolower($2)=="c12a7328-f81f-11d2-b
   if sudo mount -o ro "$part" "$at" 2>/dev/null; then
     [ -d "$at/EFI/debian" ] && found="$found $part"
     sudo umount "$at"
+  else
+    found="$found $part (could not be read)"
   fi
   rmdir "$at"
 done
@@ -18,8 +20,8 @@ import sys
 import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk
-d = Gtk.MessageDialog(message_type=Gtk.MessageType.WARNING, text="Debian or PumpOS is already on this computer")
-d.format_secondary_text(f"Its boot loader is on{sys.argv[1]}.\n\nIf you erase that disk, go ahead.\n\nIf you install next to it, PumpOS replaces its boot loader. "
+d = Gtk.MessageDialog(message_type=Gtk.MessageType.WARNING, text="Another system may share PumpOS's boot folder")
+d.format_secondary_text(f"Debian or PumpOS boot files are on:{sys.argv[1]}.\n\nIf you erase that disk, go ahead.\n\nIf you install next to it, PumpOS replaces its boot loader and keeps a copy next to it. "
                         "The old system stays on the disk and should appear in PumpOS's boot menu, but back up your files first.")
 d.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Continue", Gtk.ResponseType.OK)
 d.set_default_response(Gtk.ResponseType.CANCEL)

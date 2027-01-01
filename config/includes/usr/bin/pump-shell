@@ -440,9 +440,15 @@ class Shell(Trader, Gtk.Application):
 
     def flip(self, key):
         self.conf[key] = not self.conf[key]
-        self.save()
         if key == "live":
-            feed.ONLINE = self.conf["live"]
+            feed.ONLINE = self.conf["live"]    # first of all, so nothing leaves from here on
+            if not self.conf["live"] and self.ws:
+                thread(self.ws.close, lambda _r: None)
+        try:
+            self.save()
+        except OSError:
+            pass
+        if key == "live":
             self.misses = 0
             self.refresh()
         else:
@@ -525,7 +531,7 @@ class Shell(Trader, Gtk.Application):
         W = min(600, self.geo.width - 40)
         m, box = self.window("search", W, 500)
         box.set_border_width(0)
-        entry = Gtk.Entry(placeholder_text="Search apps, coins, or paste a CA")
+        entry = Gtk.Entry(placeholder_text="Type an app or a coin, or paste a CA")
         entry.set_margin_top(14)
         entry.set_margin_start(14)
         entry.set_margin_end(14)
@@ -538,9 +544,9 @@ class Shell(Trader, Gtk.Application):
         box.pack_start(sc, True, True, 6)
         every, state = self.apps(), {"n": 0}
 
-        def add(child, go):
+        def add(child, go, stay=False):
             r = Gtk.ListBoxRow()
-            r.go = go
+            r.go, r.stay = go, stay
             r.add(child)
             lst.add(r)
         def head(text):
@@ -555,7 +561,7 @@ class Shell(Trader, Gtk.Application):
             t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
             pack(t, lab(title, "name", width=44), lab(sub, "small", "dim", width=52))
             return pack(b, im, t)
-        def draw(q, coins, note=None):
+        def draw(q, coins, note=None, offer=False, coins_first=False):
             for k in lst.get_children():
                 k.destroy()
             ql = q.lower()
@@ -564,7 +570,7 @@ class Shell(Trader, Gtk.Application):
                 hits = [a for a in every if ql in a.title.lower() or ql in a.get_display_name().lower() or ql in (a.get_description() or "").lower()
                         or any(ql in k.lower() for k in (a.get_keywords() or []))]
                 hits.sort(key=lambda a: not a.title.lower().startswith(ql))
-                if hits:
+                if hits and not coins_first:
                     head("Apps")
                     for a in hits[:4]:
                         add(simple(a.get_icon() or Gio.ThemedIcon.new("application-x-executable"), a.title, a.get_description() or ""), lambda a=a: self.launch(a))
@@ -576,6 +582,9 @@ class Shell(Trader, Gtk.Application):
                 head("Contract")
                 add(simple(icon("pumpos", 32), "DYOR on this coin", q), lambda: self.coin_panel(q))
                 add(simple(icon("pumpos", 32), "Ape page on pump.fun", q), lambda: web(feed.coin_url(q)))
+            if offer:
+                head("All of pump.fun")
+                add(simple(icon("system-search-symbolic", 32), f"Search coins for {q}", "Press Enter. Only then your words go to DexScreener"), lambda: ask(q), True)
             if note:
                 head(note)
             lst.show_all()
@@ -595,22 +604,24 @@ class Shell(Trader, Gtk.Application):
                 entry.set_text("")
                 draw("", [], "That looks like a private key or seed phrase. It was not searched, sent or saved.\nNever paste it anywhere, and clear your clipboard.")
                 return
-            ask = feed.searchable(q) and self.conf["live"]
-            draw(q, [], "Sniffing out coins\u2026" if ask else None)
-            if not ask:
-                return
-            def later():
+            # typing stays on this computer: apps, and coins that are already loaded
+            ql = q.lower()
+            near = [c for c in {c["ca"]: c for c in self.coins + self.hot + self.bonds}.values() if ql in c["symbol"].lower() or ql in c["name"].lower()]
+            draw(q, near[:4], None, feed.searchable(q) and not feed.is_ca(q) and self.conf["live"])
+        def ask(q):
+            """Only an explicit Enter or click sends the words to the coin search."""
+            state["n"] += 1
+            n = state["n"]
+            draw(q, [], "Sniffing out coins\u2026")
+            def got(r):
                 if n == state["n"] and self.modal is m:
-                    def got(r):
-                        if n == state["n"] and self.modal is m:
-                            draw(q, r or [], "No internet. Apps still work." if r is None else (None if r else "No coin found, ser."))
-                    thread(lambda: feed.search(q), got)
-                return False
-            GLib.timeout_add(350, later)
+                    draw(q, r or [], "No internet. Apps still work." if r is None else (None if r else "No coin found, ser."), coins_first=True)
+            thread(lambda: feed.search(q), got)
         def go(row):
             if row and row.go:
                 f = row.go
-                self.close()
+                if not getattr(row, "stay", False):
+                    self.close()
                 f()
         def key(_w, e):
             if e.keyval in (Gdk.KEY_Down, Gdk.KEY_Up):

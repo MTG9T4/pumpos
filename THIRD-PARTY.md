@@ -12,12 +12,12 @@ The code in this repository is MIT. The ISO also contains the work of others, un
 
 ## Source code
 
-`PACKAGES.txt`, next to each ISO on the releases page, lists every Debian package in it with its exact version. For each one:
+`PACKAGES.txt`, next to each ISO on the releases page, lists every Debian package in it with its exact version and the source package it was built from. For each one:
 
 - `apt-get source <package>=<version>` on any Debian or PumpOS system, or
 - [snapshot.debian.org](https://snapshot.debian.org), which keeps every version Debian has published.
 
-The sources of the modified parts are this repository plus the two release files that `build.sh` downloads and checks. If any source is ever missing there, open an issue and we provide it for at least three years after that ISO's release.
+The modified parts: [adw-gtk3 v6.5 source](https://github.com/lassekongo83/adw-gtk3/tree/v6.5) plus our two CSS files, and Debian's `papirus-icon-theme` source package plus our `sed` line. The font's source is in the [Geist repository](https://github.com/vercel/geist-font/tree/v1.10.0). If any source is ever missing there, open an issue and we provide it for at least three years after that ISO's release.
 
 ## Names
 

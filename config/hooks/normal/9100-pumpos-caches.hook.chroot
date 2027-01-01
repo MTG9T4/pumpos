@@ -6,4 +6,11 @@ for t in Papirus Papirus-Dark PumpOS hicolor Adwaita; do
   [ -d "/usr/share/icons/$t" ] && gtk-update-icon-cache -q -f "/usr/share/icons/$t"
 done
 ls /usr/share/icons/Papirus/icon-theme.cache /usr/share/icons/PumpOS/icon-theme.cache
+# every package in the image, with the source package it was built from
+{
+  dpkg-query -W -f '${Package} ${Version} ${Architecture} source=${source:Package} ${source:Version}\n'
+  for d in /usr/share/pumpos/debs/*.deb; do
+    echo "$(dpkg-deb -f "$d" Package) $(dpkg-deb -f "$d" Version) $(dpkg-deb -f "$d" Architecture) source=grub2 $(dpkg-deb -f "$d" Version) (package file, for BIOS installs)"
+  done
+} > /usr/share/doc/pumpos/PACKAGES.txt
 python3 -m compileall -q /usr/lib/pumpos /usr/lib/python3/dist-packages/gi || true

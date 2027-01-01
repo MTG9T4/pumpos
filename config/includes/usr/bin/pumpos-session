@@ -26,7 +26,7 @@ if [ ! -e "$conf/setup-2" ]; then
   fi
   if [ -d /run/live/medium ]; then
     d="$HOME/Desktop/install.desktop"
-    cp /usr/share/applications/pumpos-install.desktop "$d" && chmod +x "$d"
+    cp /usr/share/applications/pumpos-install.desktop "$d" && chmod +x "$d" && cmp -s /usr/share/applications/pumpos-install.desktop "$d" &&
     gio set -t string "$d" metadata::xfce-exe-checksum "$(sha256sum "$d" | cut -d' ' -f1)"
   fi
   touch "$conf/setup-2"

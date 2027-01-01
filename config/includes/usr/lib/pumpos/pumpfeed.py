@@ -7,6 +7,7 @@ seed phrase is refused before a request is made. Names come from strangers, so t
 import json
 import os
 import re
+import time
 import unicodedata
 import urllib.parse
 import urllib.request
@@ -26,14 +27,23 @@ ONLINE = True    # the shell's "Live prices" switch: off means no request leaves
 AGENT = "PumpOS/1.2.2"
 
 
-class _HttpsOnly(urllib.request.HTTPRedirectHandler):
+class _Careful(urllib.request.HTTPRedirectHandler):
+    """Follow a redirect only to https, and for pictures only to the same few sites."""
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if not newurl.startswith("https://"):
-            raise OSError("redirect away from https")
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+        if not allowed(newurl, getattr(req, "hosts", None)):
+            raise OSError("redirect to another place")
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None:
+            new.hosts = getattr(req, "hosts", None)
+        return new
 
 
-_web = urllib.request.build_opener(_HttpsOnly)
+_web = urllib.request.build_opener(_Careful)
+
+
+def allowed(url, hosts=None):
+    u = urllib.parse.urlsplit(url)
+    return u.scheme == "https" and (hosts is None or any((u.hostname or "") == h or (u.hostname or "").endswith("." + h) for h in hosts))
 
 
 def _open(req, limit, timeout):
@@ -46,29 +56,39 @@ def _open(req, limit, timeout):
     return data
 
 
-def get(url, limit=4_000_000):
-    if not url.startswith("https://"):
-        raise ValueError("https only")
-    return _open(urllib.request.Request(url, headers={"User-Agent": AGENT, "Accept": "application/json"}), limit, 12)
+def get(url, limit=4_000_000, hosts=None):
+    if not allowed(url, hosts):
+        raise ValueError("that place is not allowed")
+    req = urllib.request.Request(url, headers={"User-Agent": AGENT, "Accept": "application/json"})
+    req.hosts = hosts
+    return _open(req, limit, 12)
+
+
+_B58RUN = "[1-9A-HJ-NP-Za-km-z]"
 
 
 def secret(text):
     """Does this look like a private key or a seed phrase? Checked before anything is searched or saved.
     A public address is 32 bytes. So is a raw seed, and nobody can tell those two apart."""
-    words = text.split()
-    if len(words) >= 12 and sum(w.isalpha() and w.islower() and 3 <= len(w) <= 8 for w in words) >= 11:
+    words = text.lower().split()
+    if len(words) >= 12 and sum(w.isalpha() and len(w) <= 10 for w in words) >= 11:
         return True
-    if re.search(r"(?<![1-9A-HJ-NP-Za-km-z])[1-9A-HJ-NP-Za-km-z]{64,90}(?![1-9A-HJ-NP-Za-km-z])", text) or re.search(r"(?i)(?<![0-9a-f])(0x)?[0-9a-f]{64}([0-9a-f]{64})?(?![0-9a-f])", text):
+    if sum("\u3040" <= ch <= "\u9fff" or "\uac00" <= ch <= "\ud7af" for ch in text) >= 12:    # phrases exist in these scripts too
+        return True
+    if re.search(f"(?<!{_B58RUN}){_B58RUN}{{64,90}}(?!{_B58RUN})", text) or re.search(r"(?i)(?<![0-9a-f])(0x)?[0-9a-f]{64}([0-9a-f]{64})?(?![0-9a-f])", text):
         return True
     return len(re.findall(r"\b\d{1,3}\b", text)) >= 32 and "," in text    # the [12,34,...] file format
 
 
 def searchable(q):
-    """Only send what can be a coin's name, ticker or address. Half a key or half a phrase stays here too."""
+    """Only send what can be a coin's name, ticker or address. Pieces of a key or a phrase stay here too."""
     q = q.strip()
     if is_ca(q):
         return True
-    return len(q) >= 2 and not secret(q) and len(q) <= 40 and len(q.split()) <= 6 and max(map(len, q.split())) <= 20
+    if not q or secret(q) or len(q) > 48 or len(q.split()) > 6:
+        return False
+    # a long word mixing capitals, small letters and digits is a piece of a key, not a name
+    return not any(len(w) >= 16 and re.search("[a-z]", w) and re.search("[A-Z]", w) and re.search("[0-9]", w) for w in q.split())
 
 
 def load(name, default):
@@ -92,6 +112,11 @@ def clean(s, n=32):
     """Drop control, escape and direction characters: a coin name can't touch the terminal or layout."""
     s = "".join(c for c in str(s or "") if unicodedata.category(c) not in ("Cc", "Cf", "Cs", "Co", "Zl", "Zp"))
     return " ".join(s.split())[:n]
+
+
+def real(v):
+    """Is this a number the service really gave, not a gap?"""
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) != float("inf")
 
 
 def num(v):
@@ -185,7 +210,7 @@ _B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 
 def is_ca(s):
     """True for a 32-byte Solana address. A private key is 64 bytes, so it never passes."""
-    if not CA.match(s):
+    if not CA.fullmatch(s):
         return False
     n = 0
     for ch in s:
@@ -238,7 +263,23 @@ def prices(cas):
         c = _pair(p)
         if c["ca"] in cas and (c["ca"] not in best or _better(c, best[c["ca"]])):
             best[c["ca"]] = c
+    now = time.monotonic()    # when these numbers arrived, for the alarm
+    for c in best.values():
+        c["at"] = now
     return best
+
+
+def prices_all(cas):
+    """prices() for any number of coins. One failed call costs only its own 30. Returns (numbers, coins not answered for)."""
+    cas, got, failed = list(cas), {}, 0
+    for k in range(0, len(cas), 30):
+        try:
+            got.update(prices(set(cas[k:k + 30])))
+        except (OSError, ValueError):
+            failed += len(cas[k:k + 30])
+    if cas and failed == len(cas):
+        raise OSError("no prices")
+    return got, failed
 
 
 def checks(ca):
@@ -250,21 +291,21 @@ def checks(ca):
     unknown = ("Unknown", "warn")
 
     def power(key):
-        if key not in j:
-            return unknown
-        return ("Yes, dev can", "down") if j[key] else ("No", "up")
+        v = j.get(key, "")
+        return ("No", "up") if v is None else ("Yes, dev can", "down") if isinstance(v, str) and len(v) >= 32 else unknown
     out = [("Mint more coins", *power("mintAuthority")), ("Freeze wallets", *power("freezeAuthority"))]
 
     known = j.get("knownAccounts") or {}
     pools = {k for k, v in known.items() if (v or {}).get("type") in ("AMM", "LOCKER")}
     for m in j.get("markets") or []:
         pools.update(str(m.get(k)) for k in ("pubkey", "liquidityA", "liquidityB", "liquidityAAccount", "liquidityBAccount") if isinstance(m.get(k), str))
-    wallets = {}    # one wallet can hold a coin in several accounts
+    wallets, whole = {}, True    # one wallet can hold a coin in several accounts
     for h in j.get("topHolders") or []:
         if h.get("owner") not in pools and h.get("address") not in pools:
             who = h.get("owner") or h.get("address")
+            whole = whole and real(h.get("pct"))
             wallets[who] = wallets.get(who, 0) + num(h.get("pct"))
-    if wallets:
+    if wallets and whole:
         top10 = sum(sorted(wallets.values(), reverse=True)[:10])
         out.append(("Top 10 wallets", f"{top10:.1f}%", "up" if top10 < 20 else "warn" if top10 < 35 else "down"))
     else:
@@ -273,9 +314,9 @@ def checks(ca):
     supply = num((j.get("token") or {}).get("supply"))
     dev = None
     if j.get("creator"):
-        if isinstance(j.get("creatorBalance"), (int, float)) and supply:
+        if real(j.get("creatorBalance")) and supply > 0:
             dev = j["creatorBalance"] / supply * 100
-        if j["creator"] in wallets:
+        if whole and j["creator"] in wallets:
             dev = max(dev or 0, wallets[j["creator"]])
     out.append(("Dev wallet", *unknown) if dev is None else
                ("Dev wallet", f"{dev:.1f}%" if dev >= .05 else "0%", "up" if dev < 3 else "warn" if dev < 8 else "down"))
@@ -298,7 +339,7 @@ def vamps(symbol):
     """Every live coin using a ticker, busiest first. Ranked by a day's trading, because an
     empty pool can show any market cap."""
     best = {}
-    if not searchable(symbol) and not (len(symbol) == 1 and symbol.isprintable()):
+    if not searchable(symbol):
         return []
     for p in json.loads(get(f"{DEXS}/latest/dex/search?q={urllib.parse.quote(symbol)}")).get("pairs") or []:
         o = _pair(p)
@@ -328,7 +369,7 @@ def _rpc(method, params):
     return j["result"]["value"]
 
 
-MOST = 900    # coins priced per wallet check; a wallet with more says so
+MOST = 3000    # coins priced per wallet check; a wallet with more says so
 
 
 def bags(wallets):
@@ -343,14 +384,13 @@ def bags(wallets):
                 if n > 0 and num(i["tokenAmount"].get("decimals")) > 0:
                     held[i["mint"]] = held.get(i["mint"], 0) + n
     mints = [c for c in held if c != WSOL and is_ca(c)]
-    now, cas = {}, mints[:MOST]
-    for k in range(0, len(cas), 30):
-        now.update(prices(set(cas[k:k + 30])))
+    cas = mints[:MOST]
+    now, failed = prices_all(cas)
     # airdropped scam coins have no money in their pool, so their "value" can't be sold
     coins = [{**c, "amount": held[ca], "value": held[ca] * c["price"]} for ca, c in now.items()
              if held[ca] * c["price"] >= 1 and c["liq"] >= 500 and c["day"] > 0]
     return {"coins": sorted(coins, key=lambda c: -c["value"]), "sol": sol + held.get(WSOL, 0),
-            "held": set(mints), "skipped": len(mints) - len(cas)}
+            "held": set(mints), "skipped": len(mints) - len(cas) + failed}
 
 
 def parse_mc(s):

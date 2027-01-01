@@ -35,6 +35,7 @@ Plymouth.SetQuitFunction(quit);
 
 # disk password
 box.image = Image("entry.png"); dot = Image("bullet.png");
+if (W < 440) box.image = box.image.Scale(W - 20, box.image.GetHeight());
 dots[0] = NULL;
 fun hide() { global.box.sprite = NULL; global.label.sprite = NULL; for (i = 0; global.dots[i]; i++) global.dots[i] = NULL; }
 fun password(prompt, count) {
@@ -45,7 +46,7 @@ fun password(prompt, count) {
   label.sprite.SetImage(img); label.sprite.SetPosition(W / 2 - img.GetWidth() / 2, y, 10);
   for (i = 0; global.dots[i] || i < count; i++) {
     if (!global.dots[i]) { global.dots[i] = Sprite(dot); global.dots[i].SetPosition(W / 2 - box.image.GetWidth() / 2 + 20 + i * 18, y + 50, 11); }
-    if (i < count && i < 21) global.dots[i].SetOpacity(1); else global.dots[i].SetOpacity(0);
+    if (i < count && i < 21 && i * 18 + 40 < box.image.GetWidth()) global.dots[i].SetOpacity(1); else global.dots[i].SetOpacity(0);
   }
 }
 Plymouth.SetDisplayPasswordFunction(password);

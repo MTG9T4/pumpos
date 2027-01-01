@@ -34,9 +34,9 @@ class Trader:
         Notify.init("PumpOS")
         self.watch = feed.load("watch.json", {})
         self.calls = feed.load("calls.json", [])
-        self.now, self.bonds, self.notes, self.last_ca, self.last_bond = {}, [], [], None, 0
+        self.now, self.bonds, self.notes, self.last_ca, self.last_bond, self.ws = {}, [], [], None, -10, None
         self.past, self.alarmed, self.held, self.at, self.clips = {}, {}, {}, {}, 0
-        self.bag_at = self.watch_at = 0
+        self.bag_at, self.watch_at, self.turn = 0, -1e9, 0
         self.fresh, self.hot = deque(maxlen=500), []
         self.wallets, self.bag, self.bag_state = feed.load("wallets.json", []), None, ""
         clip = self.clip = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
@@ -52,10 +52,12 @@ class Trader:
 
     # ---- copy a CA anywhere
     def copied(self):
+        self.clips += 1    # whatever was copied before this no longer counts
+        mine = self.clips
         if self.conf["clip"] and self.conf["live"]:
-            self.clip.request_text(lambda _c, text: self.seen(text))
+            self.clip.request_text(lambda _c, text: self.seen(text, mine) if mine == self.clips else None)
 
-    def seen(self, text):
+    def seen(self, text, mine):
         ca = feed.find_ca(text or "")
         if not ca or ca == getattr(self, "own", None):
             self.own = None
@@ -63,12 +65,10 @@ class Trader:
         if self.last_ca and self.last_ca[0] == ca and time.time() - self.last_ca[1] < 3:
             return
         self.last_ca = (ca, time.time())
-        self.clips += 1
-        mine = self.clips
         def got(c):
             # a copied wallet is an address too: stay quiet unless it is a coin. A slow answer must not
             # replace a newer copy, or close a window the user is typing in.
-            if c and mine == self.clips and not (self.modal and self.modal.kind in ("wallet", "goal", "callout", "search")):
+            if c and mine == self.clips and self.conf["clip"] and self.conf["live"] and not (self.modal and self.modal.kind in ("wallet", "goal", "callout", "search")):
                 self.coin_panel(ca, c, quiet=True)
         thread(lambda: feed.prices({ca}).get(ca), got)
 
@@ -253,7 +253,7 @@ class Trader:
         out = []
         for ca, w in reversed(self.watch.items()):
             c = {**w, **self.now.get(ca, {}), "image": self.now.get(ca, {}).get("image") or w.get("image", "")}
-            if self.watch_at and time.time() - self.at.get(ca, 0) > 90:
+            if time.monotonic() - self.at.get(ca, -1e9) > 90:
                 c["note"] = "old price"
             out.append(c)
         return out
@@ -308,21 +308,17 @@ class Trader:
                 del old[ca]
         if self.conf["live"] and cas:
             # five calls cover 150 coins. With more, the rest take turns
-            turn = self.turn = (getattr(self, "turn", -150) + 150) % len(cas) if len(cas) > 150 else 0
+            turn = getattr(self, "turn", 0) % len(cas) if len(cas) > 150 else 0
             ask = (cas + cas)[turn:turn + 150][:len(cas)]
-            def work():
-                got = {}
-                for k in range(0, len(ask), 30):
-                    got.update(feed.prices(set(ask[k:k + 30])))
-                return got
-            latest("prices", work, self.priced)
-        if self.watch and self.tab == "Watch" and time.time() - self.watch_at > 90:
+            if latest("prices", lambda: feed.prices_all(ask)[0], self.priced):
+                self.turn = turn + 150    # only when it was really asked
+        if self.watch and self.tab == "Watch" and time.monotonic() - self.watch_at > 90:
             self.fill_card()
         return True
 
     def danger(self, c):
         """Warn when a pool's money or a coin's price falls off a cliff within three minutes."""
-        ca, now = c["ca"], time.time()
+        ca, now = c["ca"], c.get("at", time.monotonic())    # when this price arrived, not when it is looked at
         h = self.past.setdefault(ca, deque(maxlen=30))
         # a coin that bonds moves to a new pool, so only compare the same pool with itself
         old = [x for x in h if now - x[0] <= 180 and x[3] == c["pair"]]
@@ -331,15 +327,18 @@ class Trader:
         h.append((now, price_now, liq_now, c["pair"]))
         liq = max((x[2] for x in old if x[2] is not None), default=0)
         price = max((x[1] for x in old if x[1] is not None), default=0)
-        for kind, what, hit, why in (
-                ("liq", "might be a rug", liq >= 1000 and liq_now is not None and liq_now <= liq * (1 - DRAIN),
-                 lambda: f"Liquidity fell from {feed.usd(liq)} to {feed.usd(liq_now)}."),
-                ("price", "is getting jeeted", price and price_now is not None and price_now <= price * (1 - CRASH),
-                 lambda: f"Down {(1 - price_now / price):.0%} in under three minutes.")):
-            if hit and now - self.alarmed.get((ca, kind), -1e9) >= 600:
+        what, why = [], []
+        def ring(kind, title, line):
+            if now - self.alarmed.get((ca, kind), -1e9) >= 600:
                 self.alarmed[ca, kind] = now
-                self.tell(f"{c['symbol']} {what}", f"{why()} Now at {feed.usd(c['mc'])}.", ca, c["image"], urgent=True)
-                return
+                what.append(title)
+                why.append(line)
+        if liq >= 1000 and liq_now is not None and liq_now <= liq * (1 - DRAIN):
+            ring("liq", "might be a rug", f"Liquidity fell from {feed.usd(liq)} to {feed.usd(liq_now)}.")
+        if price and price_now is not None and price_now <= price * (1 - CRASH):
+            ring("price", "is getting jeeted", f"Down {(1 - price_now / price):.0%} in under three minutes.")
+        if what:    # both at once make one alarm with both reasons
+            self.tell(f"{c['symbol']} {what[0]}", f"{' '.join(why)} Now at {feed.usd(c['mc'])}.", ca, c["image"], urgent=True)
 
     # ---- bags: what a public address holds
     def poll_bags(self):
@@ -412,7 +411,8 @@ class Trader:
 
     def saved_wallets(self):
         feed.store("wallets.json", self.wallets)
-        self.held = {}
+        if not self.wallets:    # otherwise the next answer sorts out what is still held
+            self.held = {}
         self.bag, self.bag_state, self.tab = None, "Counting your bags\u2026" if self.wallets else "", "Bags"
         self.close()
         self.fill_card()
@@ -424,6 +424,7 @@ class Trader:
         if not self.conf["live"]:
             return True
         now = time.time()
+        self.hot = [h for h in self.hot if now - h["launched"] <= 1800]
         for f in [f for f in self.fresh if now - f["born"] > 1800 or (now - f["born"] > 180 and f["sol"] < HEAT)]:
             self.fresh.remove(f)
         ask = sorted((f for f in self.fresh if now - f["born"] > 25), key=lambda f: f["asked"])[:90]
@@ -432,11 +433,6 @@ class Trader:
         if not ask:
             return True
         by = {f["ca"]: f for f in ask}
-        def work():
-            got, cas = {}, list(by)
-            for k in range(0, len(cas), 30):
-                got.update(feed.prices(set(cas[k:k + 30])))
-            return got
         def done(got):
             for ca, c in (got or {}).items():
                 if c["dex"] not in feed.OURS or c["born"] < by[ca]["born"] - 600:
@@ -449,10 +445,10 @@ class Trader:
             self.hot = []
             for f in live[:8]:
                 age, curve = int((time.time() - f["born"]) / 60), feed.curve(f["c"])
-                self.hot.append({**f["c"], "image": f["c"]["image"], "note": f"{age}m old" + (f", curve {curve:.0f}%" if curve is not None else ", bonded" if f["c"]["dex"] == "pumpswap" else "")})
+                self.hot.append({**f["c"], "launched": f["born"], "image": f["c"]["image"], "note": f"{age}m old" + (f", curve {curve:.0f}%" if curve is not None else ", bonded" if f["c"]["dex"] == "pumpswap" else "")})
             if self.tab == "Fresh":
                 self.fill_card()
-        latest("fresh", work, done)
+        latest("fresh", lambda: feed.prices_all(by)[0], done)
         return True
 
     def launched(self, j):
@@ -461,11 +457,11 @@ class Trader:
             self.fresh.append({"ca": ca, "born": time.time(), "asked": 0, "sol": feed.num(j.get("marketCapSol"))})
 
     def priced(self, got):
-        if not got:
+        if not got or not self.conf["live"]:
             return
         self.now.update(got)
-        self.watch_at = time.time()
-        self.at.update(dict.fromkeys(got, self.watch_at))
+        self.watch_at = time.monotonic()
+        self.at.update({ca: c.get("at", self.watch_at) for ca, c in got.items()})
         for ca, c in got.items():
             self.danger(c)
             w = self.watch.get(ca)
@@ -498,11 +494,13 @@ class Trader:
                 ws = websocket.create_connection(LIVE_WS, timeout=90)
                 ws.send(json.dumps({"method": "subscribeMigration"}))
                 ws.send(json.dumps({"method": "subscribeNewToken"}))
-                wait = 5
+                wait, self.ws = 5, ws    # the switch closes it at once
                 while self.conf["live"]:
                     try:
                         raw = ws.recv()
                     except websocket.WebSocketTimeoutException:
+                        if not self.conf["live"]:
+                            break
                         ws.ping()
                         continue
                     if not raw:
@@ -533,24 +531,27 @@ class Trader:
             # coins paired with another coin report that other coin here, so the pool has to be new as well.
             # Until it shows up the old curve still answers, so keep asking
             if c and c["mc"] and c["dex"] == "pumpswap":
+                if not c["born"]:
+                    continue    # its age isn't known yet
                 if time.time() - c["born"] < 1800:
                     GLib.idle_add(lambda: (self.bonded(c), False)[1])
                 return
 
     def bonded(self, c):
-        if any(b["ca"] == c["ca"] for b in self.bonds):
+        if not self.conf["live"] or any(b["ca"] == c["ca"] for b in self.bonds):
             return
         self.bonds = [c] + [b for b in self.bonds if b["ca"] != c["ca"]][:19]
         if self.tab == "Bonded":
             self.fill_card()
         if self.conf["bonded"]:
             # several at once come one after the other, ten seconds apart
-            self.last_bond = max(time.time(), self.last_bond + 10)
+            now = time.monotonic()
+            self.last_bond = max(now, self.last_bond + 10)
             def show():
                 if self.conf["bonded"] and self.conf["live"]:
                     self.tell(f"{c['symbol']} just bonded. LFG", f"{c['name']} is at {feed.usd(c['mc'])}.", c["ca"], c["image"])
                 return False
-            GLib.timeout_add(int((self.last_bond - time.time()) * 1000) + 1, show)
+            GLib.timeout_add(max(1, int((self.last_bond - now) * 1000)), show)
 
     # ---- callouts
     def callout_last(self):
@@ -592,12 +593,20 @@ class Trader:
             n, line = state["n"], e.get_text().strip()
             state["file"] = None
             def done(f):
-                if f and n == state["n"] and self.modal is m:
-                    state["file"] = f
-                    if state["then"]:
-                        finish(state["then"] == "picture")
-                        return
-                    pic.set_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(f, 608, 342, True))
+                if n != state["n"] or self.modal is not m:
+                    return
+                if not f:
+                    title.set_text("The card could not be drawn. You can still copy your line.")
+                    state["then"] = None
+                    return
+                for old in os.listdir(drafts):
+                    if old != os.path.basename(f):
+                        os.remove(os.path.join(drafts, old))
+                state["file"] = f
+                if state["then"]:
+                    finish(True)
+                    return
+                pic.set_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(f, 608, 342, True))
             thread(lambda: self.card_picture(c, line, first, os.path.join(drafts, f"{n}.png")), done)
         def typed(*_):
             state["n"] += 1
@@ -606,8 +615,8 @@ class Trader:
             GLib.timeout_add(250, lambda: (draw() if n == state["n"] and self.modal is m else None, False)[1])
         def finish(picture):
             f, line = state["file"], e.get_text().strip()
-            if not f:
-                state["then"] = "picture" if picture else "line"    # finish as soon as the new card is drawn
+            if picture and not f:
+                state["then"] = "picture"    # finish as soon as the new card is drawn
                 return
             out = os.path.expanduser("~/Pictures/Callouts")
             os.makedirs(out, exist_ok=True)
@@ -671,9 +680,9 @@ class Trader:
         else:
             d.text((340, 262), feed.usd(c["mc"]), font=font(66, "Bold"), fill="#66ff99", anchor="lm")
             d.text((356 + d.textlength(feed.usd(c["mc"]), font=font(66, "Bold")), 268), f"{feed.pct(c['change'])} 1h", font=font(28), fill="#66ff99" if c["change"] >= 0 else "#ff6680", anchor="lm")
-        words, rows, cur, f = (line or "").split(), [], "", font(46, "SemiBold", line or "")
+        words, rows, cur, face = (line or "").split(), [], "", font(46, "SemiBold", line or "")
         for w in words:
-            if cur and d.textlength(f"{cur} {w}", font=f) > 1030:
+            if cur and d.textlength(f"{cur} {w}", font=face) > 1030:
                 rows.append(cur)
                 cur = w
             else:
@@ -681,7 +690,7 @@ class Trader:
         if mult and not line:
             d.text((84, 400), f"{feed.usd(first['mc'])} \u2192 {feed.usd(c['mc'])}", font=font(84, "Bold"), fill="#ebebeb", anchor="lm")
         for i, t in enumerate((rows + [cur])[:3]):
-            d.text((84, 378 + i * 60), t, font=f, fill="#ebebeb", anchor="lm")
+            d.text((84, 378 + i * 60), t, font=face, fill="#ebebeb", anchor="lm")
         d.text((84, 592), c["ca"], font=ImageFont.truetype("/usr/share/fonts/truetype/geist/GeistMono-Regular.ttf", 21), fill="#757c8a", anchor="lm")
         logo = Image.open("/usr/share/pumpos/pill.png").convert("RGBA").resize((38, 38))
         im.paste(logo, (972, 572), logo)

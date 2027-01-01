@@ -3,8 +3,8 @@ import hashlib
 import os
 import subprocess
 import threading
+import shutil
 import time
-import urllib.parse
 
 import gi
 gi.require_version("Gtk", "3.0")
@@ -112,20 +112,18 @@ def pic_file(url):
     """Download a coin picture once and return where it is. Call it off the UI thread."""
     f = os.path.join(CACHE, "pics", hashlib.sha256(url.encode()).hexdigest())
     if not os.path.exists(f):
-        host = urllib.parse.urlsplit(url).hostname or ""
-        if not any(host == h or host.endswith("." + h) for h in PIC_HOSTS):
-            raise OSError("pictures only from the coin data sites")
-        data = feed.get(url, 3_000_000)
+        data = feed.get(url, 3_000_000, PIC_HOSTS)
         if not data.startswith((b"\x89PNG", b"\xff\xd8", b"GIF8")) and data[8:12] != b"WEBP":
             raise OSError("not a picture")
         os.makedirs(os.path.dirname(f), exist_ok=True)
         part = f"{f}.{threading.get_ident()}"
         with open(part, "wb") as h:
             h.write(data)
+        _, w, h = GdkPixbuf.Pixbuf.get_file_info(part)
+        if not 0 < w <= 4096 or not 0 < h <= 4096:    # a small file can unpack into a huge picture
+            os.remove(part)
+            raise OSError("picture too large")
         os.replace(part, f)
-    _, w, h = GdkPixbuf.Pixbuf.get_file_info(f)
-    if not 0 < w <= 4096 or not 0 < h <= 4096:    # a small file can unpack into a huge picture
-        raise OSError("picture too large")
     return f
 
 
@@ -133,6 +131,9 @@ def tidy_pics(days=7, most=150_000_000):
     """Forget old pictures, and the oldest ones first when there are too many."""
     folder, now, total = os.path.join(CACHE, "pics"), time.time(), 0
     try:
+        for e in os.scandir(CACHE):    # callout drafts left by a crash
+            if e.name.startswith("card-") and now - e.stat().st_mtime > 86400:
+                shutil.rmtree(e.path, ignore_errors=True)
         files = sorted(((e.stat().st_mtime, e.stat().st_size, e.path) for e in os.scandir(folder)), reverse=True)
     except OSError:
         return

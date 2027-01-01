@@ -51,6 +51,15 @@ for name, s in (("private key", KEY), ("key inside text", f"my key {KEY} ok"), (
             pass
     check(f"not sent: {name}", not asked)
 check("recognised as secrets", all(map(f.secret, (KEY, PHRASE, "ab" * 32, str(list(range(64)))))))
+for name, s in (("capital phrase", PHRASE.upper()), ("phrase in Chinese", "的一是在不了有和人这中大"), ("43 letters of a key", next((KEY[:n] for n in (43, 42, 41) if not f.is_ca(KEY[:n])))), ("20 letters of a key", "4xQzW9vKpTn7RbYcE2mL")):
+    asked.clear()
+    try:
+        f.search(s)
+    except ValueError:
+        pass
+    check(f"not sent: {name}", not asked)
+check("an address with a line break is not an address", not f.is_ca(CA + "\n"))
+check("one letter tickers and long names work", f.searchable("X") and f.searchable("pneumonoultramicroscopic"))
 check("normal words, tickers and addresses still work", all(map(f.searchable, ("the curse is lifted", "TROLL", "$LEANBOY", "艾克", CA, "go"))) and not f.secret(CA))
 
 # 2 missing is not safe
@@ -59,10 +68,12 @@ def levels(report):
     return {a: (b, c) for a, b, c in f.checks(CA)["rows"]}
 r = levels({"mint": CA})
 check("an empty report shows Unknown, nothing green", {v[0] for v in r.values()} == {"Unknown"} and "up" not in {v[1] for v in r.values()})
-full = {"mint": CA, "mintAuthority": None, "freezeAuthority": "x", "creator": DEV, "creatorBalance": 50, "token": {"supply": 1000},
+full = {"mint": CA, "mintAuthority": None, "freezeAuthority": DEV, "creator": DEV, "creatorBalance": 50, "token": {"supply": 1000},
         "topHolders": [{"owner": "a", "address": str(i), "pct": 2} for i in range(5)] + [{"owner": "b", "address": "q", "pct": 1}]}
 r = levels(full)
 check("a full report is read right", r["Mint more coins"][0] == "No" and r["Freeze wallets"][1] == "down" and r["Dev wallet"][0] == "5.0%" and r["Top 10 wallets"][0] == "11.0%")
+r = levels({**full, "topHolders": [{"owner": "a"}, {"owner": DEV}], "creatorBalance": None, "mintAuthority": ""})
+check("gaps in the holder list show Unknown", {r[k][0] for k in ("Top 10 wallets", "Dev wallet", "Mint more coins")} == {"Unknown"})
 try:
     levels({"error": "invalid token mint"})
     check("an error is not a report", False)
@@ -91,11 +102,11 @@ clock = [1000.0]
 def shell():
     s = MagicMock()
     s.past, s.alarmed, s.now, s.at, s.held, s.watch, s.said = {}, {}, {}, {}, {}, {}, []
-    s.conf, s.wallets, s.bag, s.bag_at, s.watch_at, s.tab, s.turn = {"live": True}, ["w"], None, 0, 0, "", -150
+    s.conf, s.wallets, s.bag, s.bag_at, s.watch_at, s.tab, s.turn = {"live": True, "clip": True, "bonded": True}, ["w"], None, 0, 0, "", 0
     s.tell = lambda *a, **k: s.said.append(a[0])
     s.danger = lambda c: trader.Trader.danger(s, c)
     return s
-trader.time = MagicMock(time=lambda: clock[0], sleep=lambda x: None)
+trader.time = MagicMock(time=lambda: clock[0], monotonic=lambda: clock[0], sleep=lambda x: None)
 def coin(ca, price, liq, known=True):
     return {"ca": ca, "symbol": "S", "mc": 1, "image": "", "price": price, "liq": liq, "liq_known": known, "pair": "p"}
 def drop(a, b, wait=10):
@@ -111,7 +122,7 @@ check("exactly 40% rings", bool(drop((1, 10000), (1, 6000))))
 check("exactly half price rings", bool(drop((1, 10000), (.5, 10000))))
 check("after three minutes it is not fast", not drop((1, 10000), (.4, 10000), 181))
 
-trader.latest = lambda key, work, done, wait=60: done(work())
+trader.latest = lambda key, work, done, wait=60: done(work()) or True
 trader.feed = MagicMock(wraps=f)
 s = shell()
 trader.feed.bags = lambda w: {"coins": [coin(CA, 1, 10000)], "sol": 1, "held": {CA}, "skipped": 0}
@@ -126,11 +137,45 @@ check("a sold bag is dropped", CA not in s.held)
 s = shell()
 s.held, s.watch = {f"h{i}": 1 for i in range(200)}, {f"w{i}": {} for i in range(40)}
 seen = set()
-trader.feed.prices = lambda cas: seen.update(cas) or {}
+trader.feed.prices_all = lambda cas: (seen.update(cas) or {}, 0)
 s.priced = lambda got: None
 for _ in range(2):
     trader.Trader.poll(s)
 check("every coin gets its turn", len(seen) == 240)
+s, seen, busy = shell(), set(), iter([True, False, True, False, True, False])
+s.held = {f"h{i}": 1 for i in range(300)}
+trader.latest = lambda key, work, done, wait=60: (work(), True)[1] if next(busy) else False
+for _ in range(4):
+    trader.Trader.poll(s)
+check("a slow network doesn't skip anyone's turn", len(seen) == 300)
+trader.latest = lambda key, work, done, wait=60: done(work()) or True
+
+# one failed call costs only its own coins
+real_prices = f.prices
+def half(cas):
+    if "c40" in cas:
+        raise OSError("timeout")
+    return {c: {"ca": c} for c in cas}
+f.prices = half
+got, failed = f.prices_all([f"c{i}" for i in range(60)])
+check("one failed call keeps the other answers", len(got) == 30 and failed == 30)
+f.prices = lambda cas: (_ for _ in ()).throw(OSError())
+try:
+    f.prices_all(["a"])
+    check("no answer at all is an error", False)
+except OSError:
+    check("no answer at all is an error", True)
+f.prices = real_prices
+
+# the alarm uses the time a price arrived
+s = shell()
+s.danger({**coin(CA, 1, 9000), "at": 1000.0})
+s.danger({**coin(CA, .3, 9000), "at": 1190.0})
+check("prices 190 seconds apart are not a fast crash", not s.said)
+s = shell()
+s.danger({**coin(CA, 1, 10000), "at": 1000.0})
+s.danger({**coin(CA, .4, 3000), "at": 1010.0})
+check("a rug and a crash together ring once", len(s.said) == 1)
 
 # 15 the old curve answers first, then the new pool
 s, out, steps = shell(), [], iter([{"mc": 1, "dex": "pumpfun", "born": 0}, {"mc": 1, "dex": "pumpswap", "born": clock[0]}])
@@ -151,15 +196,42 @@ try:
 except OSError:
     check("offline refuses", True)
 
-# pictures come from known places
+# pictures come from known places, also after a redirect
 f.ONLINE = True
-f.get = lambda *a, **k: b"\x89PNG"
-for url, name in (("https://evil.example/a.png", "another host"), ("https://dexscreener.com.evil.example/a.png", "a lookalike host")):
-    try:
-        ui.pic_file(url)
-        check(f"refused: {name}", False)
-    except OSError:
-        check(f"refused: {name}", True)
+for url, name, want in (("https://cdn.dexscreener.com/a.png", "a known host", True), ("https://evil.example/a.png", "another host", False),
+                        ("https://dexscreener.com.evil.example/a.png", "a lookalike host", False), ("http://cdn.dexscreener.com/a.png", "no encryption", False)):
+    check(f"pictures: {name}", f.allowed(url, ui.PIC_HOSTS) == want)
+import urllib.request  # noqa: E402
+req = urllib.request.Request("https://cdn.dexscreener.com/a.png")
+req.hosts = ui.PIC_HOSTS
+try:
+    f._Careful().redirect_request(req, None, 302, "", {}, "https://evil.example/x.png")
+    check("pictures: a redirect elsewhere", False)
+except OSError:
+    check("pictures: a redirect elsewhere", True)
+
+# bond alerts never ask GLib for a negative wait
+waits = []
+trader.GLib = MagicMock(timeout_add=lambda ms, fn: waits.append(ms))
+s = shell()
+s.bonds, s.last_bond = [], -10
+for i in range(3):
+    trader.Trader.bonded(s, {"ca": str(i)})
+    clock[0] += .005
+check("three bonds at once come ten seconds apart", waits[0] == 1 and 9900 < waits[1] < 10001 and 19900 < waits[2] < 20001)
+
+# a callout card is really drawn, with and without a line, for a first and a later call
+if os.path.exists("/usr/share/fonts/truetype/geist/Geist-Bold.ttf") and os.path.exists("/usr/share/pumpos/pill.png"):
+    from PIL import Image
+    trader.time = real
+    out = os.path.join(os.environ["HOME"], "card.png")
+    c = {"ca": CA, "name": "Kintara", "symbol": "KINS", "mc": 250000, "change": 12, "image": ""}
+    for line, before in (("dont fade this one " * 5, None), ("", {"mc": 50000}), ("艾克 lfg", None)):
+        trader.Trader.card_picture(c, line, before, out)
+        check(f"card drawn: {line[:12] or 'no line'}", Image.open(out).size == (1200, 675))
+        os.remove(out)
+else:
+    print("skip  card drawing needs the PumpOS fonts")
 if os.name == "posix":
     f.store("t.json", [1])
     check("saved files are private", os.stat(os.path.expanduser("~/.config/pumpos/t.json")).st_mode & 0o077 == 0)

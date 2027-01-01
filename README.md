@@ -16,7 +16,7 @@ The panel also shows the last hour's chart, how far the coin is along the bondin
 
 **Your bags, and an alarm.** Paste a public wallet address in the Bags tab. You see what each coin is worth now. If a coin you hold or watch loses 40% of the money in its pool, or half its price, within three minutes, an alert stays on screen until you close it.
 
-Don't lean on the alarm alone. It asks every 10 seconds and needs the internet and DexScreener to answer, so a fast rug can beat it. It covers bags worth $1 or more and pools that held at least $1,000. Each coin rings once per ten minutes for each kind of drop. With more than 150 coins, they take turns.
+Don't lean on the alarm alone. It asks every 10 seconds and needs the internet and DexScreener to answer, so a fast rug can beat it. It covers bags worth $1 or more and pools that held at least $1,000. Each coin rings at most once per ten minutes for each kind of drop. With more than 150 coins, they take turns.
 
 **Fresh launches.** PumpOS listens to pump.fun launches and the Fresh tab lists up to eight that people are buying, with their age and place on the curve.
 
@@ -85,7 +85,7 @@ pump cook            update the whole system
 2. Write it to a USB stick of 4 GB or more with [balenaEtcher](https://etcher.balena.io) or [Rufus](https://rufus.ie). This erases the stick.
 3. Restart the computer from the stick. Nothing on your disk changes until you run **Install PumpOS**.
 
-If Debian is already on the computer, give PumpOS its own disk or back up first. They share one boot folder, and PumpOS replaces what is in it.
+If Debian is already on the computer, give PumpOS its own disk or back up first. They share one boot folder, and PumpOS replaces what is in it, after making a copy.
 
 It needs a 64-bit Intel or AMD processor and 4 GB of memory. 8 GB is better if you keep many tabs open. Secure Boot can stay on. It doesn't run on Apple Silicon Macs or phones. The live user is `degen` and its password is `live`.
 
@@ -95,7 +95,7 @@ In a virtual machine, give it 4 GB of memory and 2 processors.
 
 PumpOS has no wallet and never asks for a seed phrase or a private key. If a window in PumpOS asks for one, it is fake. Install your wallet extension yourself, from its official page.
 
-If you paste a private key or seed phrase into search or Bags by mistake, PumpOS clears it and doesn't send or save it. It recognises the usual forms: 64-byte keys, key files and phrases of 12 words or more. One form it can't recognise is a bare 32-byte seed, because that looks exactly like a public address. So never paste secrets anywhere.
+If you paste a private key or seed phrase into search or Bags by mistake, PumpOS tries to catch it: it clears the box and doesn't send or save it. It knows the usual forms, such as 64-byte keys, key files and phrases of 12 words or more. It can't catch everything. A bare 32-byte seed looks exactly like a public address, for example. So never paste secrets anywhere.
 
 For real trading, install PumpOS and tick **Encrypt system**. The live stick forgets everything when you turn it off, and its password is public.
 
@@ -110,7 +110,7 @@ There is no account and no tracking by us. PumpOS calls these public services:
 | Service | What it gets | When |
 |---|---|---|
 | GeckoTerminal | coin pool addresses | every minute for the ticker, and for a coin's chart |
-| DexScreener | addresses of coins you copy, search, watch or hold, and your search words | as you type a search, and every 10 seconds for coins you follow |
+| DexScreener | addresses of coins you copy, open, watch or hold, and words you search for | when you copy a CA or press Enter on a coin search, and every 10 seconds for coins you follow |
 | Solana's public RPC | the wallet address you add | every 45 seconds, only if you add one |
 | RugCheck | a coin address | when a coin opens |
 | PumpPortal | nothing about you | stays connected, for launches and bonding alerts |
@@ -120,11 +120,11 @@ There is no account and no tracking by us. PumpOS calls these public services:
 
 Like any website, they see your IP address. Together, DexScreener and the RPC could work out which coins belong to one person.
 
-**The search box searches coins too.** Words you type there to find an app also go to DexScreener.
+**Typing in the search box stays on your computer.** Words go to DexScreener only when you press Enter on "Search coins for ...".
 
 PumpOS reads copied text on your computer and sends it only when it holds exactly one Solana address. A wallet address you copy looks the same as a coin address, so it is looked up too.
 
-**More**, then **Live prices**, turns off every request in this table except the last two. **Sniff copied CAs** and **Browser locked in** turn off those parts alone. Your wallets, watchlist and calls are stored in `~/.config/pumpos`, readable only by you. Delete that folder to forget them.
+**More**, then **Live prices**, turns off every request the desktop makes, except Firefox and Debian's updates. The `pump` command still asks when you run it. **Sniff copied CAs** and **Browser locked in** turn off those parts alone. Your wallets, watchlist and calls are stored in `~/.config/pumpos`, readable only by you. Delete that folder to forget them.
 
 The checks are facts about a coin, not advice. A coin can pass them all and still go to zero.
 

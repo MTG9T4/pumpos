@@ -103,12 +103,13 @@ def main(a):
             calls = feed.load("calls.json", [])
             if not calls:
                 return fail("No callouts yet. Copy a CA and hit Callout.")
-            now, cas = {}, list(dict.fromkeys(c["ca"] for c in calls))
-            for k in range(0, len(cas), 30):
-                now.update(feed.prices(set(cas[k:k + 30])))
+            try:
+                now, _ = feed.prices_all(dict.fromkeys(c["ca"] for c in calls))
+            except OSError:
+                now = {}    # the record is still worth showing
             for c in calls:
                 mc = now.get(c["ca"], {}).get("mc", 0)
-                if not mc:
+                if not mc or not c.get("mc"):
                     print(f"  {time.strftime('%d %b %H:%M', time.localtime(c['time']))}  {bold(f'{c['symbol']:<14}')}{feed.usd(c['mc']):>8} \u2192 {dim('no price right now')}")
                     continue
                 x = mc / c["mc"] if c["mc"] else 0

@@ -16,10 +16,10 @@ import trader  # noqa: E402
 bad = 0
 for name, age, dex, want in (("fresh pool", 60, "pumpswap", True), ("old coin used as a pair", 90000, "pumpswap", False), ("still on the curve", 60, "pumpfun", False)):
     said = []
-    trader.time = MagicMock(time=time.time, sleep=lambda s: None)
+    trader.time = MagicMock(time=time.time, monotonic=time.monotonic, sleep=lambda s: None)
     trader.GLib = MagicMock(idle_add=said.append)
     trader.feed = MagicMock(prices=lambda cas: {"x": {"mc": 1, "dex": dex, "born": time.time() - age}})
-    trader.Trader.bonded_coin(MagicMock(), "x")
+    trader.Trader.bonded_coin(MagicMock(conf={"live": True}), "x")
     ok = bool(said) == want
     bad += not ok
     print("ok  " if ok else "FAIL", name)

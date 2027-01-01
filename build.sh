@@ -97,7 +97,10 @@ ISO=$(ls pumpos*.iso 2>/dev/null || true)
 if [ "$STATUS" != 0 ] || [ ! -f "$ISO" ]; then    # also catches more than one file
   echo "E: the build failed ($STATUS), see $WORK/build.log"; tail -30 "$WORK/build.log"; echo "E: no ISO"; exit 1
 fi
-mkdir -p "$WORK/out"
-mv "$ISO" "$WORK/out/PumpOS-$VERSION-amd64.iso"
-cp binary/live/filesystem.packages "$WORK/out/PACKAGES.txt"
-cd "$WORK/out" && sha256sum "PumpOS-$VERSION-amd64.iso" PACKAGES.txt > SHA256SUMS && ls -lh
+NEW=$WORK/out.new    # complete or not at all
+rm -rf "$NEW"; mkdir -p "$NEW"
+mv "$ISO" "$NEW/PumpOS-$VERSION-amd64.iso"
+cp chroot/usr/share/doc/pumpos/PACKAGES.txt "$NEW/PACKAGES.txt"
+(cd "$NEW" && sha256sum "PumpOS-$VERSION-amd64.iso" PACKAGES.txt > SHA256SUMS)
+rm -rf "$WORK/out"; mv "$NEW" "$WORK/out"
+ls -lh "$WORK/out"

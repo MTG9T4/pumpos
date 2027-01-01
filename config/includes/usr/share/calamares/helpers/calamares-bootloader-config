@@ -3,10 +3,16 @@
 # (Debian's own version downloads it.) The UEFI one is already in the image;
 # the one for older BIOS computers comes from a package file we ship.
 set -e
-# keep a copy of another Debian's boot files before grub-install writes to the same folder
+# Another system's boot files can be in the two folders that grub-install writes to. Copy them first,
+# and stop if that fails: nothing of the other system has been changed yet at this point.
 keep() {
-  local efi="$CHROOT/boot/efi/EFI"
-  if [ -d "$efi/debian" ] && [ ! -e "$efi/debian-before-pumpos" ]; then cp -r "$efi/debian" "$efi/debian-before-pumpos" || true; fi
+  local efi="$CHROOT/boot/efi/EFI" stamp dir
+  stamp=$(date +%Y%m%d-%H%M%S)
+  for dir in debian BOOT; do
+    [ -d "$efi/$dir" ] || continue
+    cp -r "$efi/$dir" "$efi/$dir-before-pumpos-$stamp" && diff -rq "$efi/$dir" "$efi/$dir-before-pumpos-$stamp" ||
+      { echo "can't back up the boot files of the system that is already here (is the EFI partition full?)"; exit 1; }
+  done
 }
 CHROOT=$(mount | grep proc | grep calamares | awk '{print $3}' | sed -e "s#/proc##g" | head -1)
 case "$CHROOT" in /tmp/calamares-root-*) ;; *) echo "can't find the new system"; exit 1;; esac

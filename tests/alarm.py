@@ -26,7 +26,7 @@ for name, steps, want in CASES:
     shell, said, clock = MagicMock(), [], [1000.0]
     shell.past, shell.alarmed = {}, {}
     shell.tell = lambda *a, **k: said.append(a[1])
-    trader.time = MagicMock(time=lambda: clock[0])
+    trader.time = MagicMock(time=lambda: clock[0], monotonic=lambda: clock[0])
     for wait, price, liq, pair in steps:
         clock[0] += wait
         trader.Trader.danger(shell, {"ca": "x", "symbol": "T", "mc": 1, "image": "", "price": price, "liq": liq, "pair": pair})
