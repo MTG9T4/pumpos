@@ -1,46 +1,80 @@
+<div align="center">
+
 # PumpOS
 
-A desktop operating system for people who live on pump.fun. You boot it from a USB stick, try it, and install it if you like it.
+### The first operating system built for pump.fun
 
-![The PumpOS desktop](docs/desktop.png)
+Your computer was made for meetings. This one was made for the trenches.
 
-PumpOS is an independent fan project. It is not affiliated with, sponsored by or endorsed by pump.fun, Debian or Mozilla. The PumpOS artwork was drawn for this project.
+[![Watch the PumpOS film](docs/film.gif)](docs/pumpos-film.mp4)
 
-## What it does that a normal desktop doesn't
+**[▶ Watch the film, 1:43 with sound](docs/pumpos-film.mp4)** &nbsp;·&nbsp; **[⬇ Download PumpOS](../../releases/latest)**
 
-**Copy a CA in any app.** Telegram, Discord, X, a text file. The coin opens in the corner with its market cap and its checks: can the dev mint more, can they freeze wallets, what the top 10 wallets hold, what the dev holds, how many other coins they made.
+Free. Open source. Boots from a USB stick in front of whatever you run now.
+
+</div>
+
+## CA
+
+<!-- CA: replace the line inside the code block below, then delete the sentence under it -->
+```
+dropping soon
+```
+
+There is no PumpOS coin yet. When there is, its CA goes here first. Until then, any "PumpOS" coin you see is a vamp.
+
+## Why switch
+
+You copy a CA. Windows does nothing. You open a tab, paste it, wait, open a second tab to check the dev, and by then the candle is gone.
+
+**On PumpOS you copy it and you already know.** The coin pops up in the corner with its market cap, its chart and its checks. You haven't opened anything.
 
 ![A copied contract address opens the coin](docs/copied-ca.png)
 
-The panel also shows the last hour's chart, how far the coin is along the bonding curve, and what you hold of it. If other coins use the same ticker, it says whether you copied the main one or what might be a vamp.
+| On a normal computer | On PumpOS |
+|---|---|
+| Copy a CA, open three tabs, paste it three times | Copy a CA. Done |
+| Find out it was a vamp after you aped | It says "Might be a vamp" and shows you the busier one |
+| Check your bags when you remember | Your bags are on the desktop, and a fast dump sets off an alarm |
+| Hear about a bond from someone else's callout | A notification when it bonds |
+| Screenshot, crop, type, post | Super+C makes the callout card |
+| A new tab shows you the news | A new tab shows you pump.fun |
 
-**Your bags, and an alarm.** Paste a public wallet address in the Bags tab. You see what each coin is worth now. If a coin you hold or watch loses 40% of the money in its pool, or half its price, within three minutes, an alert stays on screen until you close it.
+## What you get
 
-Don't lean on the alarm alone. It asks every 10 seconds and needs the internet and DexScreener to answer, so a fast rug can beat it. It covers bags worth $1 or more and pools that held at least $1,000. Each coin rings at most once per ten minutes for each kind of drop. With more than 150 coins, they take turns.
+### DYOR in one copy
 
-**Fresh launches.** PumpOS listens to pump.fun launches and the Fresh tab lists up to eight that people are buying, with their age and place on the curve.
+Copy a CA in Telegram, Discord, X or a text file. Can the dev mint more? Can they freeze wallets? What do the top 10 wallets hold, and what does the dev hold? It's on your screen, with the last hour's chart, the bonding curve and what you hold of it. If a check has no data, it says Unknown instead of looking safe.
 
-**Bonding alerts.** A notification when a coin bonds, with a button that opens it. The last ones stay in the Bonded tab.
+### An alarm for your bags
 
-**One key to the coin.** Press Super+B and the last coin you copied opens on pump.fun. On computers with 6 GB of memory or more, the browser waits minimized from login. That took a coin page from 1.7 to 0.4 seconds in our test.
+Paste a public wallet address and your bags sit on the desktop with live prices. If a coin you hold or watch loses 40% of the money in its pool, or half its price, within three minutes, an alert stays on screen until you deal with it.
 
-**A watchlist that talks.** Press Watch on any coin. You get a notification each time it moves 25%, and one more at a market cap you choose.
+It's a second pair of eyes, not a shield: [what the alarm can and can't do](#what-the-alarm-can-and-cant-do).
 
-**Callout cards.** Press Super+C after copying a CA. Type your line, and PumpOS draws a card with the live numbers and copies it, ready to paste on the coin page. It saves the market cap of your first call, so the next card shows how many x it did. `pump calls` lists them all, good and bad. The record is only on your computer, so a card is your word, not proof.
+### Fresh launches and live bonds
+
+PumpOS listens to pump.fun launches all day. The Fresh tab shows up to eight that people are buying right now, with their age and how far they are on the curve. When a coin bonds, you get a ping with a button that opens it.
+
+### Callouts that look like callouts
+
+Copy a CA, press Super+C, type one line. You get a card with the live numbers, copied and ready to paste on the coin page. PumpOS saves the market cap of your first call, so your next card shows how many x it did.
 
 ![A callout card](docs/callout.png)
 
-**Coins as apps.** Press Pin and the coin gets its own icon on the desktop and in the app grid.
+### One key to the coin
 
-**Coin art from the right-click menu.** Any picture becomes a 1000x1000 coin image or a 1500x500 banner.
+Super+B opens the last coin you copied on pump.fun. The browser is already waiting: in our test the coin page took 0.4 seconds instead of 1.7. That needs 6 GB of memory or more.
 
-**One search box.** Press Super. Type an app, a ticker or a CA.
+### Coins as apps
 
-The top bar links to the same pages as pump.fun's menu, with live coins under it. Firefox opens on pump.fun, and so does every new tab.
+Press Pin and the coin gets its own icon on your desktop. Press Watch and you get a ping each time it moves 25%, or when it reaches the market cap you choose.
 
-## It speaks trenches
+### It speaks trenches
 
 ![The More menu](docs/more.png)
+
+Jeet out to log out. Touch grass to shut down. `pump gm` in the terminal.
 
 | PumpOS says | It means |
 |---|---|
@@ -54,18 +88,33 @@ The top bar links to the same pages as pump.fun's menu, with live coins under it
 
 The safety checks, the wallet warnings and the installer stay in plain words.
 
-## In the terminal
+### And a terminal that knows what a runner is
+
+![The pump command](docs/terminal.png)
 
 ```
 pump runners         coins people are aping this hour
 pump dyor <CA>       price, market cap and safety checks
-pump vamps <ticker>  every coin using that ticker, busiest first
+pump vamps <ticker>  coins using that ticker, busiest first
 pump bags <address>  what a public wallet address holds
 pump calls           your callouts: bangers and rekts
 pump get <app>       install software
 pump jeet <app>      remove software
 pump cook            update the whole system
 ```
+
+It also makes coin art: right-click any picture for a 1000x1000 coin image or a 1500x500 banner.
+
+## It's still a real computer
+
+![The PumpOS desktop](docs/desktop.png)
+
+Under the green is [Debian 13](https://www.debian.org), one of the oldest and most trusted Linux systems. Firefox, files, documents, video and thousands of free apps all work. Security updates install themselves. You can encrypt the whole system with one tick.
+
+- **No wallet, no keys.** PumpOS never asks for a seed phrase or a private key. It can look at a public address. It can't touch it.
+- **No account, no tracking by us.** [Everything that leaves your computer](#what-leaves-your-computer) is in one table, and one switch turns the live data off.
+- **Trying it changes nothing.** It runs from the USB stick. Your disk stays as it is until you choose to install.
+- **All the code is here.** Read it, build it yourself, change it.
 
 ## Keys
 
@@ -81,7 +130,7 @@ pump cook            update the whole system
 
 ## Try it
 
-1. Download the ISO from [Releases](../../releases) and compare its SHA-256 with `SHA256SUMS`.
+1. Download the ISO from [Releases](../../releases/latest) and compare its SHA-256 with `SHA256SUMS`.
 2. Write it to a USB stick of 4 GB or more with [balenaEtcher](https://etcher.balena.io) or [Rufus](https://rufus.ie). This erases the stick.
 3. Restart the computer from the stick. Nothing on your disk changes until you run **Install PumpOS**.
 
@@ -90,6 +139,12 @@ If Debian is already on the computer, give PumpOS its own disk or back up first.
 It needs a 64-bit Intel or AMD processor and 4 GB of memory. 8 GB is better if you keep many tabs open. Secure Boot can stay on. It doesn't run on Apple Silicon Macs or phones. The live user is `degen` and its password is `live`.
 
 In a virtual machine, give it 4 GB of memory and 2 processors.
+
+## What the alarm can and can't do
+
+It asks for prices every 10 seconds and needs the internet and DexScreener to answer, so a fast rug can beat it. It covers bags worth $1 or more and pools that held at least $1,000. Each coin rings at most once per ten minutes for each kind of drop. With more than 150 coins, they take turns.
+
+Callout records are only on your computer, so a card is your word, not proof.
 
 ## Your wallet
 
@@ -155,6 +210,10 @@ The ISO lands in `work/out`. `FAST=1` builds sooner and makes a bigger file.
 ## Under it
 
 [Debian 13](https://www.debian.org), with its kernel, drivers and security updates unchanged. The desktop is Xfce with our own shell on top. The theme starts from [adw-gtk3](https://github.com/lassekongo83/adw-gtk3). The font is [Geist](https://github.com/vercel/geist-font).
+
+## Not official, not advice
+
+PumpOS is an independent fan project. It is not affiliated with, sponsored by or endorsed by pump.fun, Debian or Mozilla. The PumpOS artwork was drawn for this project. Coins are risky and most go to zero. Nothing here is financial advice, and PumpOS is free with or without a coin.
 
 ## License
 
