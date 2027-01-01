@@ -40,11 +40,15 @@ def fail(msg):
     return 1
 
 
+def change(c, width=0):
+    fmt = dim if feed.change(c) == "Unknown" else green if c["change"] >= 0 else red
+    return fmt(feed.change(c).rjust(width))
+
+
 def table(coins):
     print(dim(f"  {'':>2}  {'TICKER':<15}{'MARKET CAP':>11}{'1H':>10}{'VOLUME 1H':>12}  CA"))
     for i, c in enumerate(coins, 1):
-        ch = f"{feed.pct(c['change']):>10}"
-        print(f"  {dim(f'{i:>2}')}  {bold(f'{c['symbol']:<15}')}{feed.usd(c['mc']):>11}{(green if c['change'] >= 0 else red)(ch)}{feed.usd(c['volume']):>12}  {dim(c['ca'])}")
+        print(f"  {dim(f'{i:>2}')}  {bold(f'{c['symbol']:<15}')}{feed.cap(c):>11}{change(c, 10)}{feed.volume(c):>12}  {dim(c['ca'])}")
 
 
 def apt(*args):
@@ -55,6 +59,10 @@ def main(a):
     cmd, rest = (a[0] if a else "help"), a[1:]
     cmd = SLANG.get(cmd, cmd)
     try:
+        # This is a separate process. Re-read the switch between pages and batches too.
+        feed.worker.cli = True
+        if cmd in ("trending", "top", "search", "coin", "vamps", "bags") and not feed.live():
+            return fail("Live prices are off. Turn them on under More.")
         if cmd in ("trending", "top"):
             table(feed.trending())
         elif rest and cmd in ("search", "coin", "vamps", "bags", "open") and feed.secret(" ".join(rest)):
@@ -74,14 +82,16 @@ def main(a):
                 return fail("No trades found for that coin yet.")
             c = hits[0]
             print(f"\n  {bold(c['name'])} {dim(c['symbol'])}\n")
-            for k, v in (("Price", feed.price(c["price"])), ("Market cap", feed.usd(c["mc"])), ("Volume 1h", feed.usd(c["volume"]))):
+            for k, v in (("Price", feed.price(c["price"]) if c["price"] else "Unknown"), ("Market cap", feed.cap(c)), ("Volume 1h", feed.volume(c))):
                 print(f"  {dim(f'{k:<12}')}{v}")
-            print(f"  {dim(f'{'Change 1h':<12}')}{(green if c['change'] >= 0 else red)(feed.pct(c['change']))}\n")
+            print(f"  {dim(f'{'Change 1h':<12}')}{change(c)}\n")
+            print(f"  {feed.flow(c)}    Quote {feed.age(time.monotonic() - c['at'])} old")
+            print(f"  Pool {feed.usd(c['liq']) if c.get('liq_known') else 'Unknown'}")
             try:
                 for k, v, level in feed.checks(c["ca"])["rows"]:
                     print(f"  {dim(f'{k:<18}')}{ {'up': green, 'down': red}.get(level, yellow)(v)}")
             except (OSError, ValueError):
-                print(dim("  Checks are down right now. Careful, ser."))
+                print(dim("  Checks Unknown. No report right now."))
             print(f"\n  {feed.coin_url(c['ca'])}\n")
         elif cmd == "vamps" and rest:
             hits = feed.vamps(rest[0].lstrip("$")) or feed.vamps(rest[0])
@@ -97,23 +107,23 @@ def main(a):
                 return fail("That is not a public wallet address.")
             b = feed.bags(mine)
             for c in b["coins"][:25]:
-                print(f"  {bold(f'{c['symbol']:<15}')}{feed.usd(c['value']):>9}{(green if c['change'] >= 0 else red)(f'{feed.pct(c['change']):>10}')}  {dim(c['ca'])}")
+                print(f"  {bold(f'{c['symbol']:<15}')}{feed.usd(c['value']):>9}{change(c, 10)}  {dim(c['ca'])}")
             print(f"\n  {feed.usd(sum(c['value'] for c in b['coins']))} in bags, {b['sol']:.2f} SOL\n")
         elif cmd == "calls":
             calls = feed.load("calls.json", [])
             if not calls:
                 return fail("No callouts yet. Copy a CA and hit Callout.")
             try:
-                now, _ = feed.prices_all(dict.fromkeys(c["ca"] for c in calls))
+                now = feed.prices_all(dict.fromkeys(c["ca"] for c in calls if feed.is_ca(c["ca"])))[0] if feed.live() else {}
             except OSError:
                 now = {}    # the record is still worth showing
             for c in calls:
-                mc = now.get(c["ca"], {}).get("mc", 0)
+                mc = now[c["ca"]].get("mc") if c["ca"] in now and not feed.stale(now[c["ca"]], 25) else None
                 if not mc or not c.get("mc"):
-                    print(f"  {time.strftime('%d %b %H:%M', time.localtime(c['time']))}  {bold(f'{c['symbol']:<14}')}{feed.usd(c.get('mc')):>8} \u2192 {dim('no price right now')}")
+                    print(f"  {time.strftime('%d %b %H:%M', time.localtime(c['time']))}  {bold(f'{c['symbol']:<14}')}{feed.cap(c):>8} \u2192 {dim('Unknown')}")
                     continue
                 x = mc / c["mc"] if c["mc"] else 0
-                print(f"  {time.strftime('%d %b %H:%M', time.localtime(c['time']))}  {bold(f'{c['symbol']:<14}')}{feed.usd(c['mc']):>8} \u2192 {feed.usd(mc):<8}{(green if x >= 1 else red)(f'{x:>6.2f}x')}  {dim('banger' if x >= 2 else 'rekt' if x < .5 else 'crabbing')}")
+                print(f"  {time.strftime('%d %b %H:%M', time.localtime(c['time']))}  {bold(f'{c['symbol']:<14}')}{feed.cap(c):>8} \u2192 {feed.usd(mc):<8}{(green if x >= 1 else red)(f'{x:>6.2f}x')}  {dim('banger' if x >= 2 else 'rekt' if x < .5 else 'crabbing')}")
         elif cmd == "open":
             if rest and not feed.is_ca(rest[0]):
                 return fail("That is not a contract address.")

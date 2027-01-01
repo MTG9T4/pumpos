@@ -62,6 +62,10 @@ check("an address with a line break is not an address", not f.is_ca(CA + "\n"))
 check("one letter tickers and long names work", f.searchable("X") and f.searchable("pneumonoultramicroscopic"))
 check("normal words, tickers and addresses still work", all(map(f.searchable, ("the curse is lifted", "TROLL", "$LEANBOY", "艾克", CA, "go"))) and not f.secret(CA))
 
+long = f"yo guys this one is about to go crazy i swear look at it now before its gone {CA} dont fade me on this"
+check("a CA inside a long chat message is found", f.find_ca(long) == CA)
+check("a key inside a long chat message is not", f.find_ca(long.replace(CA, KEY)) is None)
+
 # 2 missing is not safe
 def levels(report):
     answer(report)
@@ -81,6 +85,13 @@ try:
     check("an error is not a report", False)
 except ValueError:
     check("an error is not a report", True)
+
+# GeckoTerminal leaves market_cap_usd empty for most pump.fun coins
+token = {"id": "t", "type": "token", "attributes": {"address": CA, "name": "n", "symbol": "S"}}
+row = {"attributes": {"transactions": {"h1": {"buyers": 50}}, "reserve_in_usd": "9000", "market_cap_usd": None, "fdv_usd": "90000", "base_token_price_usd": "1"},
+       "relationships": {"dex": {"data": {"id": "pumpswap"}}, "base_token": {"data": {"id": "t"}}}}
+answer({"data": [row], "included": [token]})
+check("runners keep their market cap", [f.cap(c) for c in f.trending(1)] == ["$90K"])
 
 # 3 the coin that was asked for
 answer({"pairs": [pool(CB, vol=1e6), pool(CA, vol=5)]})

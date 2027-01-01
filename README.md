@@ -36,6 +36,8 @@ You copy a CA. Windows does nothing. You open a tab, paste it, wait, open a seco
 | On a normal computer | On PumpOS |
 |---|---|
 | Copy a CA, open three tabs, paste it three times | Copy a CA. Done |
+| Flip through six tabs to see which one moved | The three biggest moves sit still next to the ticker |
+| Scroll back through chat to find that CA | Super, then F2. Your last looks and your notes |
 | Find out it was a vamp after you aped | It says "Might be a vamp" and shows you the busier one |
 | Check your bags when you remember | Your bags are on the desktop, and a fast dump sets off an alarm |
 | Hear about a bond from someone else's callout | A notification when it bonds |
@@ -48,23 +50,45 @@ You copy a CA. Windows does nothing. You open a tab, paste it, wait, open a seco
 
 Copy a CA in Telegram, Discord, X or a text file. Can the dev mint more? Can they freeze wallets? What do the top 10 wallets hold, and what does the dev hold? It's on your screen, with the last hour's chart, the bonding curve and what you hold of it. If a check has no data, it says Unknown instead of looking safe.
 
+Keep the panel open. You get a new quote every 10 seconds, with the price, pool or curve, and buys and sells in the last five minutes. Those are trades. One wallet can make plenty. The checks run again every 45 seconds. If the dev went from 8% to 1%, both numbers stay up while the panel is open.
+
+The times say when the answers came in. The sites can be behind. After 25 seconds without a quote the panel says Unknown. A failed check does too. The chart and the vamp check are from when you opened it. The curve is an estimate for SOL pairs.
+
 Someone sends a cheaper copy of a running coin? Caught.
 
 ![A copied vamp is flagged, with the busier coin next to it](docs/vamp.png)
 
+### Didn't I see this one already?
+
+Press Super, then F2 for **Seen**. Pick a coin with the arrows and Enter. Or paste a message with one CA into search. The panel shows how long ago you first saw that CA and the price move since then, if it's still the same pool. Two coins with the same ticker get two records.
+
+Hit **Note**, type why you care and press Enter. To delete it, hit **Clear**, then **Save**. Notes stay on this computer, separate from callouts. There's room for 100, 120 characters each. Never put keys or seed phrases there.
+
+Seen remembers the last 40 coins you opened and got a pool for. Turning off Live prices or ending the session clears that list. Notes stick around. A first look isn't a buy.
+
+### Which tab just dumped?
+
+**Moves** sits next to Runners. It shows the three biggest price moves either way across Watch, Bags and the last eight coins you opened in the past five minutes. Click one, or press Super, then F3 for up to eight. PumpOS can't see your browser tabs.
+
+Each move says how many seconds it covers, up to 65. It needs two prices from the same pool. Long gaps and old prices drop out. Hover for the CA and quote age. Watch shows the same short move when it has one, otherwise the hour. Search results are a snapshot. Press the function key again to refresh the list.
+
 ### An alarm for your bags
 
-Paste a public wallet address and your bags sit on the desktop with live prices. If a coin you hold or watch loses 40% of the money in its pool, or half its price, within three minutes, an alert stays on screen until you deal with it.
+Paste a public wallet address and your bags sit on the desktop with live prices. If a coin you hold or watch drops 30% in 30 seconds, an alert stays up. It can still ring again if the price halves or the pool loses 40% in three minutes. Just looking at a coin doesn't turn on alarms.
 
 It's a second pair of eyes, not a shield: [what the alarm can and can't do](#what-the-alarm-can-and-cant-do).
 
 ### Fresh launches and live bonds
 
-PumpOS listens to pump.fun launches all day. The Fresh tab shows up to eight that people are buying right now, with their age and how far they are on the curve. When a coin bonds, you get a ping with a button that opens it. Coins that crashed right after bonding stay quiet.
+PumpOS listens to pump.fun launches all day. The Fresh tab shows up to eight getting traded, with their age and how far they are on the curve.
+
+Click **Bonded**, or press Super, then F4 for the last 20. For three minutes the percentage is the move from the first price PumpOS saw in that PumpSwap pool. The first price can come well after the bond. The two ages are the first and latest quotes. If the quote gets old or the pool changes, you get the first cap with its age and the move says Unknown.
+
+Bond pings are ten seconds apart. A queued ping needs a quote no more than five seconds old. PumpOS skips missing quotes, coins already below half the estimated bonding cap in SOL (below $10K without a SOL quote), and coins down half from the first price. Bursts can crowd out pings. A coin can still crash after you hear one.
 
 ### Callouts that look like callouts
 
-Copy a CA, press Super+C, type one line. You get a card with the live numbers, copied and ready to paste on the coin page. PumpOS saves the market cap of your first call, so your next card shows how many x it did.
+Copy a CA, press Super+C, type one line. You get a card with the numbers and the time the quote came in, copied and ready to paste on the coin page. If you took more than 25 seconds, it gets a fresh quote first. PumpOS saves the market cap of your first call, so your next card shows how many x it did.
 
 ![A callout card](docs/callout.png)
 
@@ -127,6 +151,8 @@ Under the green is [Debian 13](https://www.debian.org), one of the oldest and mo
 | Key | Opens |
 |---|---|
 | Super (the Windows key) | Search |
+| In search, F2 / F3 / F4 | Seen / Moves / Bonded. Arrows to pick, Enter to open |
+| In a coin panel opened from search | Tab to a button, Space to press it, Esc to close |
 | Super+A | Apps |
 | Super+C | Callout card for the last CA you copied |
 | Super+B | The last coin you copied, on pump.fun |
@@ -148,7 +174,7 @@ In a virtual machine, give it 4 GB of memory and 2 processors.
 
 ## What the alarm can and can't do
 
-It asks for prices every 10 seconds and needs the internet and DexScreener to answer, so a fast rug can beat it. It covers bags worth $1 or more and pools that held at least $1,000. Each coin rings at most once per ten minutes for each kind of drop. With more than 150 coins, they take turns.
+It asks for prices every 10 seconds and needs the internet and DexScreener to answer, so a fast rug can beat it. Bags have to show up in the wallet check first. That runs every 45 seconds and looks for bags worth $1 or more with trading volume and at least $500 in the pool. The pool alarm needs a pool that held at least $1,000. Each coin rings at most once per ten minutes for each kind of drop. With more than 150 coins, they take turns. A move between polls can be missed.
 
 Callout records are only on your computer, so a card is your word, not proof.
 
@@ -170,10 +196,12 @@ There is no account and no tracking by us. PumpOS calls these public services:
 
 | Service | What it gets | When |
 |---|---|---|
-| GeckoTerminal | coin pool addresses | every minute for the ticker, and for a coin's chart |
-| DexScreener | addresses of coins you copy, open, watch or hold, and words you search for | when you copy a CA or press Enter on a coin search, and every 10 seconds for coins you follow |
-| Solana's public RPC | the wallet address you add | every 45 seconds, only if you add one |
-| RugCheck | a coin address | when a coin opens |
+| GeckoTerminal | coin pool addresses for charts | trending pools every minute, chart on open |
+| DexScreener | copied and opened CAs, tickers for vamp checks, words you search for, watched coins, wallet holdings and coins in your calls | on lookup, on a card refresh, on `pump calls`, every 45 seconds for Bags and every 10 seconds for Watch and bag alarms |
+| DexScreener | open coin, last eight opened in five minutes and up to 20 recent bonds for three minutes | one shared batch every 10 seconds while there's anything to check |
+| DexScreener | new launches and migrations from PumpPortal | up to 90 launches every 20 seconds, up to five tries to find a new pool and one more lookup if a queued ping needs a fresh quote |
+| Solana's public RPC | public addresses you add or look up | every 45 seconds for saved addresses and when you run `pump bags` |
+| RugCheck | a coin address | when a coin opens and every 45 seconds while its panel stays open |
 | PumpPortal | nothing about you | stays connected, for launches and bonding alerts |
 | Picture servers of GeckoTerminal, CoinGecko and DexScreener | which coin pictures you load | when a coin is shown |
 | pump.fun | what any website sees | when Firefox opens, which is at login on computers with 6 GB of memory or more |
@@ -185,7 +213,7 @@ Like any website, they see your IP address. Together, DexScreener and the RPC co
 
 PumpOS reads copied text on your computer and sends it only when it holds exactly one Solana address. A wallet address you copy looks the same as a coin address, so it is looked up too.
 
-**More**, then **Live prices**, turns off every request the desktop makes, except Firefox and Debian's updates. The `pump` command still asks when you run it. **Sniff copied CAs** and **Browser locked in** turn off those parts alone. Your wallets, watchlist and calls are stored in `~/.config/pumpos`, readable only by you. Delete that folder to forget them.
+**More**, then **Live prices**, turns off coin requests in the desktop and the `pump` command. Firefox and Debian's updates still work. Requests already sent can finish. **Sniff copied CAs** and **Browser locked in** turn off those parts alone. Your public addresses, watchlist, calls and private notes are stored in `~/.config/pumpos`, readable only by you. Delete that folder to forget them.
 
 The checks are facts about a coin, not advice. A coin can pass them all and still go to zero.
 

@@ -9,6 +9,8 @@ import json
 import os
 import re
 import time
+import threading
+from collections import deque
 import unicodedata
 import urllib.parse
 import urllib.request
@@ -28,11 +30,40 @@ ONLINE = True    # the shell's "Live prices" switch: off means no request leaves
 AGENT = "PumpOS/1.1"
 
 
+# Shared by all desktop workers. Refuse excess calls instead of queuing old work.
+_LIMITS = {"api.geckoterminal.com": (28, 60), "api.dexscreener.com": (290, 60),
+           "api.mainnet-beta.solana.com": (38, 10), "api.rugcheck.xyz": (24, 60)}
+_requests = {host: deque() for host in _LIMITS}
+_lock = threading.Lock()
+generation = 0
+worker = threading.local()
+
+
+def live():
+    if getattr(worker, "cli", False) and not load("shell.json", {}).get("live", True):
+        return False
+    return ONLINE and getattr(worker, "generation", generation) == generation
+
+
+def budget(host):
+    if host not in _LIMITS:
+        return
+    limit, window = _LIMITS[host]
+    with _lock:
+        now, q = time.monotonic(), _requests[host]
+        while q and now - q[0] >= window:
+            q.popleft()
+        if len(q) >= limit:
+            raise OSError("request limit")
+        q.append(now)
+
+
 class _Careful(urllib.request.HTTPRedirectHandler):
     """Follow a redirect only to https, and for pictures only to the same few sites."""
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if not ONLINE or not allowed(newurl, getattr(req, "hosts", None)):
+        if not live() or not allowed(newurl, getattr(req, "hosts", None)):
             raise OSError("redirect to another place")
+        budget(urllib.parse.urlsplit(newurl).hostname)
         new = super().redirect_request(req, fp, code, msg, headers, newurl)
         if new is not None:
             new.hosts = getattr(req, "hosts", None)
@@ -48,8 +79,10 @@ def allowed(url, hosts=None):
 
 
 def _open(req, limit, timeout):
-    if not ONLINE:
+    if not live():
         raise OSError("live prices are off")
+    if isinstance(req, urllib.request.Request):
+        budget(urllib.parse.urlsplit(req.full_url).hostname)
     try:
         with _web.open(req, timeout=timeout) as r:
             data = r.read(limit + 1)
@@ -125,9 +158,47 @@ def real(v):
 
 def num(v):
     try:
-        return float(v)
-    except (TypeError, ValueError):
+        n = float(v)
+        return n if real(n) and not isinstance(v, bool) else 0.0
+    except (TypeError, ValueError, OverflowError):
         return 0.0
+
+
+def numeric(v):
+    # GeckoTerminal returns decimal strings. Empty fields and booleans aren't zero.
+    if not isinstance(v, str):
+        return real(v)
+    try:
+        return real(float(v))
+    except ValueError:
+        return False
+
+
+def cap(c):
+    return usd(c["mc"]) if num(c.get("mc")) > 0 else "Unknown"
+
+
+def volume(c):
+    return usd(c["volume"]) if c.get("volume_known", True) and real(c.get("volume")) else "Unknown"
+
+
+def change(c):
+    return pct(c["change"]) if c.get("change_known", True) and real(c.get("change")) else "Unknown"
+
+
+def age(seconds):
+    if not real(seconds) or seconds < 0:
+        return "Unknown"
+    for unit, size in (("d", 86400), ("h", 3600), ("m", 60), ("s", 1)):
+        if seconds >= size or size == 1:
+            return f"{int(seconds / size)}{unit}"
+
+
+def flow(c):
+    def count(k):
+        n = c.get(k)
+        return str(n) if isinstance(n, int) and not isinstance(n, bool) and n >= 0 else "Unknown"
+    return f"5m   {count('buys')} buys   {count('sells')} sells"
 
 
 def usd(v):
@@ -176,9 +247,12 @@ def trending(n=12):
                 if len(IMAGES) > 2000:
                     IMAGES.clear()
                 IMAGES[ca] = tok["image_url"]
+            delta = (a.get("price_change_percentage") or {}).get("h1")
+            vol = (a.get("volume_usd") or {}).get("h1")
             out.append({"at": time.monotonic(), "ca": ca, "name": clean(tok.get("name")), "symbol": clean(tok.get("symbol"), 14),
-                        "price": num(a["base_token_price_usd"]), "mc": num(a.get("market_cap_usd") or a.get("fdv_usd")),
-                        "change": num(a["price_change_percentage"].get("h1")), "volume": num(a["volume_usd"].get("h1")),
+                        "price": num(a.get("base_token_price_usd")), "mc": num(a.get("market_cap_usd") or a.get("fdv_usd")),    # often only the second one. Every pump.fun coin has its full supply out, so they are equal
+                       
+                        "change_known": numeric(delta), "change": num(delta), "volume": num(vol), "volume_known": numeric(vol),
                         "image": tok.get("image_url") or ""})
         if len(out) >= n:
             break
@@ -201,7 +275,7 @@ def search(q, n=6):
         if exact and c["ca"] != q:
             continue
         # an empty pool can show any market cap, so a name search skips coins with no money or trades
-        if not exact and (c["liq"] < 500 and c["volume"] < 50 or c["dex"] == "pumpswap" and c["mc"] > FAKE * c["liq"]):
+        if not exact and (c["liq"] < 500 and c["volume"] < 50 or c["dex"] == "pumpswap" and (c["mc"] or num(p.get("fdv"))) > FAKE * c["liq"]):
             continue
         if c["ca"] not in best or best[c["ca"]]["liq"] < c["liq"]:
             best[c["ca"]] = c
@@ -214,7 +288,7 @@ _B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 
 def is_ca(s):
     """True for a 32-byte Solana address. A private key is 64 bytes, so it never passes."""
-    if not CA.fullmatch(s):
+    if not isinstance(s, str) or not CA.fullmatch(s):
         return False
     n = 0
     for ch in s:
@@ -224,6 +298,7 @@ def is_ca(s):
 
 def find_ca(text):
     """The one contract address in a copied text, or None if there is none or more than one."""
+    # no secret() here: an ordinary chat message has twelve short words too. Only the address leaves, and a key never passes as one
     if not text or len(text) > 3000:
         return None
     found = {w for w in re.findall(r"(?<![1-9A-HJ-NP-Za-km-z])[1-9A-HJ-NP-Za-km-z]{32,44}(?![1-9A-HJ-NP-Za-km-z])", text) if is_ca(w)}
@@ -240,14 +315,19 @@ def _better(a, b):
 
 
 def _pair(p):
-    t = p.get("baseToken", {})
-    if (p.get("quoteToken") or {}).get("address") == WSOL and num(p.get("priceNative")) and num(p.get("priceUsd")):
+    t = p.get("baseToken") or {}
+    trades = (p.get("txns") or {}).get("m5") or {}
+    liq = (p.get("liquidity") or {}).get("usd")
+    delta = (p.get("priceChange") or {}).get("h1")
+    vol = (p.get("volume") or {}).get("h1")
+    if (p.get("quoteToken") or {}).get("address") == WSOL and num(p.get("priceNative")) > 0 and num(p.get("priceUsd")) > 0:
         SOL["usd"] = num(p["priceUsd"]) / num(p["priceNative"])
     return {"at": time.monotonic(), "ca": t.get("address", ""), "name": clean(t.get("name")), "symbol": clean(t.get("symbol"), 14),
-            "liq": num((p.get("liquidity") or {}).get("usd")), "liq_known": isinstance((p.get("liquidity") or {}).get("usd"), (int, float)), "price": num(p.get("priceUsd")),
-            "mc": num(p.get("marketCap") or p.get("fdv")), "change": num((p.get("priceChange") or {}).get("h1")),
-            "volume": num((p.get("volume") or {}).get("h1")), "image": (p.get("info") or {}).get("imageUrl") or IMAGES.get(t.get("address"), ""),
-            "pair": p.get("pairAddress") or "", "dex": p.get("dexId") or "", "sol": num(p.get("priceNative")) * 1e9 if (p.get("quoteToken") or {}).get("address") == WSOL else 0,
+            "liq": num(liq), "liq_known": real(liq) and liq >= 0, "price": max(0, num(p.get("priceUsd"))),
+            "buys": trades.get("buys"), "sells": trades.get("sells"), "change_known": numeric(delta),
+            "mc": max(0, num(p.get("marketCap"))), "change": num(delta),
+            "volume": num(vol), "volume_known": numeric(vol), "image": (p.get("info") or {}).get("imageUrl") or IMAGES.get(t.get("address"), ""),
+            "pair": p.get("pairAddress") or "", "dex": p.get("dexId") or "", "sol": max(0, num(p.get("priceNative"))) * 1e9 if (p.get("quoteToken") or {}).get("address") == WSOL else 0,
             "day": num((p.get("volume") or {}).get("h24")), "born": num(p.get("pairCreatedAt")) / 1000}
 
 
@@ -255,7 +335,7 @@ def curve(c):
     """How far a coin is along pump.fun's bonding curve, 0 to 100, or None once it has bonded.
     The curve starts at 30 virtual SOL and ends 85 later; market cap in SOL is v*v/32.19.
     Coins paired with something other than SOL have no "sol", so nothing is claimed about them."""
-    if c.get("dex") != "pumpfun" or not c.get("sol"):
+    if c.get("dex") != "pumpfun" or num(c.get("sol")) <= 0:
         return None
     return max(0.0, min(99.0, ((c["sol"] * 32.19) ** .5 - 30) / 85 * 100))
 
@@ -296,7 +376,16 @@ def prices_all(cas):
 
 def stale(c, limit=60):
     """Is this price too old to show or share as the current one?"""
-    return time.monotonic() - c.get("at", -1e9) > limit
+    stamp = c.get("at")
+    return not real(stamp) or not 0 <= time.monotonic() - stamp <= limit
+
+
+def quote_time(c):
+    """A card may be pasted hours later. Date the quote, not the paste or redraw."""
+    if not real(c.get("at")) or c["at"] > time.monotonic():
+        return "Unknown"
+    when = time.time() - (time.monotonic() - c["at"])
+    return time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(when))
 
 
 def checks(ca):
@@ -322,6 +411,7 @@ def checks(ca):
             who = h.get("owner")    # without it, one wallet with many accounts would look like many holders
             whole = whole and bool(who) and real(h.get("pct")) and 0 <= h["pct"] <= 100
             wallets[who] = wallets.get(who, 0) + num(h.get("pct"))
+    whole = whole and sum(wallets.values()) <= 100.0001
     if wallets and whole:
         top10 = sum(sorted(wallets.values(), reverse=True)[:10])
         out.append(("Top 10 wallets", f"{top10:.1f}%", "up" if top10 < 20 else "warn" if top10 < 35 else "down"))
@@ -343,7 +433,7 @@ def checks(ca):
     if j.get("rugged"):
         out.insert(0, ("RugCheck says", "Rugged", "down"))
     meta = j.get("tokenMeta") or {}
-    return {"rows": out, "name": clean(meta.get("name")), "symbol": clean(meta.get("symbol"), 14)}
+    return {"at": time.monotonic(), "rows": out, "name": clean(meta.get("name")), "symbol": clean(meta.get("symbol"), 14)}
 
 
 def twins(c):
@@ -371,7 +461,7 @@ def chart(pair):
     if not is_ca(pair or ""):
         return []
     rows = json.loads(get(f"{GECKO}/pools/{pair}/ohlcv/minute?aggregate=1&limit=60"))["data"]["attributes"]["ohlcv_list"]
-    return [num(r[4]) for r in sorted(rows)]
+    return [num(r[4]) for r in sorted(rows) if len(r) > 4 and num(r[4]) > 0]
 
 
 RPC = "https://api.mainnet-beta.solana.com"
@@ -413,7 +503,7 @@ def bags(wallets):
 def parse_mc(s):
     """'1.5m', '$250k' or '90000' as a number, else 0."""
     m = re.fullmatch(r"\$?\s*([0-9]*\.?[0-9]+)\s*([kmb]?)", s.strip().lower().replace(",", ""))
-    return float(m[1]) * {"": 1, "k": 1e3, "m": 1e6, "b": 1e9}[m[2]] if m else 0
+    return num(float(m[1]) * {"": 1, "k": 1e3, "m": 1e6, "b": 1e9}[m[2]]) if m else 0
 
 
 def coin_url(ca):

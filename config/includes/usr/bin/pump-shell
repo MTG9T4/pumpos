@@ -13,7 +13,7 @@ gi.require_version("GdkX11", "3.0")
 from gi.repository import Gdk, GdkX11, Gio, GLib, Gtk  # noqa: E402
 import pumpfeed as feed  # noqa: E402
 from trader import Trader  # noqa: E402
-from ui import btn, coin_pic, coin_row, icon, lab, latest, pack, rounded, run, thread, web  # noqa: E402
+from ui import btn, coin_pic, coin_row, icon, lab, latest, pack, rounded, run, switch_live, thread, web  # noqa: E402
 
 CONF = os.path.expanduser("~/.config/pumpos/shell.json")
 NAV = [("Home", ""), ("Coins", "explore"), ("Perps", "perps"), ("Predict", "predict"), ("Packs", "packs"), ("Leaderboard", "leaderboard")]
@@ -78,6 +78,10 @@ CSS = b"""
 #modal .in entry { min-height: 38px; font-size: 14px; }
 #card .addw { background: #1e2024; color: #ebebeb; border-radius: 10px; padding: 0 12px; min-height: 30px; font-size: 12px; font-weight: 500; }
 #card .addw:hover { background: #26292e; }
+#modal button:focus, #pop button:focus { outline: 2px solid #66ff99; outline-offset: -2px; }
+#modal .green:focus { outline-color: #052e16; }
+#ticker .move { font-size: 12px; padding: 0 7px; min-height: 26px; border-radius: 8px; }
+#ticker .move:hover { background: #1e2024; }
 #modal .plain { padding: 0; } #modal .plain:hover label { color: #fff; }
 #pop button { color: #ebebeb; font-size: 14px; padding: 9px 12px; border-radius: 8px; } #pop button:hover { background: #1e2024; }
 """
@@ -199,6 +203,8 @@ class Shell(Trader, Gtk.Application):
         bar.pack_end(mid(btn(icon("list-add-symbolic", 16), "round", lambda: web("create"), "Create a coin on pump.fun")), False, False, 6)
         tick = Gtk.Box(name="ticker")
         tick.set_size_request(-1, TICK_H)
+        self.moves = Gtk.Box()
+        tick.pack_start(self.moves, False, False, 0)
         self.tag = lab("Runners 1h", "tag")
         tick.pack_start(self.tag, False, False, 0)
         self.view = Gtk.ScrolledWindow()
@@ -250,7 +256,7 @@ class Shell(Trader, Gtk.Application):
 
     # ---- data
     def refresh(self):
-        if self.conf["live"]:
+        if self.conf["live"] and feed.live():
             latest("trending", feed.trending, self.got)
         else:
             self.got(None)
@@ -270,6 +276,23 @@ class Shell(Trader, Gtk.Application):
         self.fill_ticker()
         self.fill_card()
 
+    def fill_moves(self):
+        for k in self.moves.get_children():
+            k.destroy()
+        if not self.conf["live"] or not feed.live():
+            return
+        rows = self.movers()[:3 if self.geo.width >= 1200 else 1]
+        if rows:
+            pack(self.moves, lab("Moves", "tag"))
+        for c, delta, span, age in rows:
+            row = Gtk.Box(spacing=5)
+            ca = c["ca"]
+            pack(row, lab(c["symbol"] or ca[:5], "sym", width=8),
+                 lab(f"{feed.pct(delta)} / {span}s", "up" if delta >= 0 else "down", width=17))
+            tip = f"{ca}\nPrice move over {span}s. Quote {age}s old at refresh."
+            pack(self.moves, btn(row, "move", lambda c=c: self.coin_panel(c["ca"], c), tip))
+        self.moves.show_all()
+
     def fill_ticker(self):
         for k in self.strip.get_children():
             k.destroy()
@@ -280,7 +303,7 @@ class Shell(Trader, Gtk.Application):
             b = Gtk.Box(spacing=7)
             im = Gtk.Image()
             coin_pic(c["image"], 16, im)
-            pack(b, im, lab(c["symbol"], "sym"), lab(feed.usd(c["mc"]), "mid"), lab(feed.pct(c["change"]), "up" if c["change"] >= 0 else "down"))
+            pack(b, im, lab(c["symbol"], "sym"), lab(feed.cap(c), "mid"), lab(feed.change(c), "mid" if not c.get("change_known", True) else "up" if c["change"] >= 0 else "down"))
             return btn(b, "coin", lambda: self.coin_panel(c["ca"], c))
         copies = 3
         for _ in range(copies):
@@ -348,8 +371,8 @@ class Shell(Trader, Gtk.Application):
             k.destroy()
         coins, hint = {"Runners": (self.coins[:6], "Waiting on internet, ser"),
                        "Bonded": (self.bonded_coins()[:6], "Nothing yet. Coins land here right after they bond."),
-                       "Fresh": (self.hot, "Sniffing every launch. The ones getting aped show up here in a few minutes."),
-                       "Watch": (self.watch_coins()[:8], "Copy any CA and hit Watch. Don't fumble it."),
+                       "Fresh": ([c for c in self.hot if not feed.stale(c)], "Sniffing every launch. The ones getting aped show up here in a few minutes."),
+                       "Watch": (self.watch_coins(), "Copy any CA and hit Watch. Don't fumble it."),
                        "Bags": ((self.bag or {}).get("coins", [])[:8], self.bag_state or ("No bags worth $1 or more. Pain." if self.bag else "See your bags live, with an alarm if one gets jeeted or rugged."))}[self.tab]
         if not self.conf["live"]:
             coins, hint = [], "Live prices are off, ser. Turn them on under More."
@@ -401,6 +424,7 @@ class Shell(Trader, Gtk.Application):
         m.set_keep_above(True)
         m.set_default_size(w, h)
         rounded(m)
+        m.connect("destroy", lambda *_: setattr(self, "modal", None) if self.modal is m else None)
         m.connect("key-press-event", lambda _w, e: (self.close(), True)[1] if e.keyval == Gdk.KEY_Escape else False)
         m.connect("focus-out-event", lambda *_: GLib.timeout_add(120, lambda: (self.close() if self.modal is m and not m.is_active() else None, False)[1]))
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, name=name)
@@ -442,7 +466,19 @@ class Shell(Trader, Gtk.Application):
         self.conf[key] = not self.conf[key]
         self.clips += 1    # a lookup still waiting is void
         if key == "live":
-            feed.ONLINE = self.conf["live"]    # first of all, so nothing leaves from here on
+            switch_live(self.conf["live"])
+            self.close()
+            self.last_ca = None
+            self.now.clear()
+            self.at.clear()
+            self.past.clear()
+            self.recent.clear()
+            self.fresh.clear()
+            self.hot.clear()
+            self.bonds.clear()
+            self.last_bond = -10
+            self.bag = None
+            self.fill_moves()
             if not self.conf["live"] and self.ws:
                 thread(self.ws.close, lambda _r: None)
         try:
@@ -452,6 +488,9 @@ class Shell(Trader, Gtk.Application):
         if key == "live":
             self.misses = 0
             self.refresh()
+            if self.conf["live"]:
+                self.poll()
+                self.poll_bags()
         else:
             self.show_card()
 
@@ -562,7 +601,7 @@ class Shell(Trader, Gtk.Application):
             t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
             pack(t, lab(title, "name", width=44), lab(sub, "small", "dim", width=52))
             return pack(b, im, t)
-        def draw(q, coins, note=None, offer=False, coins_first=False):
+        def draw(q, coins, note=None, offer=False, coins_first=False, page=None):
             for k in lst.get_children():
                 k.destroy()
             ql = q.lower()
@@ -575,8 +614,25 @@ class Shell(Trader, Gtk.Application):
                     head("Apps")
                     for a in hits[:4]:
                         add(simple(a.get_icon() or Gio.ThemedIcon.new("application-x-executable"), a.title, a.get_description() or ""), lambda a=a: self.launch(a))
+            if not coins_first and not note:
+                if not q and self.conf["live"] and page in (None, "Moves"):
+                    movers = self.movers()[:8 if page else 3]
+                    if movers:
+                        head("Moves   /   at open")
+                    for c, delta, span, age in movers:
+                        title = f"{c['symbol']}    {feed.pct(delta)} in {span}s    {age}s ago"
+                        add(simple(icon("pumpos-coin", 32), title, c["ca"]), lambda c=c: self.coin_panel(c["ca"], c))
+                hits = list(self.local_hits(q)) if page in (None, "Seen") else []
+                if not page:
+                    hits = hits[:5]
+                if hits:
+                    head("Seen   /   private notes")
+                for addr, title, subline in hits:
+                    add(simple(icon("pumpos-coin", 32), title, subline), lambda addr=addr: self.coin_panel(addr))
+            if page and not any(r.go for r in lst.get_children()) and not coins:
+                head("Nothing here yet." if self.conf["live"] or page == "Seen" else "Live prices are off.")
             if coins:
-                head("Coins" if q else "Running now")
+                head("Bonded   /   change since first quote, at open" if page == "Bonded" else ("Coins" if q else "Running now"))
                 for c in coins:
                     add(coin_row(c), lambda c=c: self.coin_panel(c["ca"], c))
             if ca:
@@ -600,6 +656,11 @@ class Shell(Trader, Gtk.Application):
             if not q:
                 draw("", self.coins[:6])
                 return
+            # a pasted chat message with one CA in it. Comes first: twelve chat words look like a seed phrase
+            pasted = feed.find_ca(q)
+            if pasted:
+                draw(pasted, [])
+                return
             if feed.secret(q):
                 # the rest of it may still be coming from the keyboard, so this box takes nothing more
                 state["locked"] = True
@@ -609,7 +670,7 @@ class Shell(Trader, Gtk.Application):
                 return
             # typing stays on this computer: apps, and coins that are already loaded
             ql = q.lower()
-            near = [c for c in {c["ca"]: c for c in self.bonded_coins() + self.hot + self.coins}.values() if self.conf["live"] and (ql in c["symbol"].lower() or ql in c["name"].lower())]
+            near = [c for c in {c["ca"]: c for c in self.bonded_coins() + [c for c in self.hot if not feed.stale(c)] + self.coins}.values() if self.conf["live"] and (ql in c["symbol"].lower() or ql in c["name"].lower())]
             draw(q, near[:4], None, feed.searchable(q) and not feed.is_ca(q) and self.conf["live"])
         def ask(q):
             """Only an explicit Enter or click sends the words to the coin search."""
@@ -626,7 +687,26 @@ class Shell(Trader, Gtk.Application):
                 if not getattr(row, "stay", False):
                     self.close()
                 f()
+        def show_page(page):
+            if state.get("locked"):
+                return
+            entry.set_text("")
+            state["n"] += 1
+            draw("", self.bonded_coins() if page == "Bonded" and self.conf["live"] else [], page=page)
+            sc.get_vadjustment().set_value(0)
+            entry.grab_focus()
+
+        shortcuts = {Gdk.KEY_F2: "Seen", Gdk.KEY_F3: "Moves", Gdk.KEY_F4: "Bonded"}
+        foot = Gtk.Box(spacing=8, homogeneous=True)
+        foot.set_border_width(10)
+        for i, page in enumerate(shortcuts.values(), 2):
+            foot.pack_start(btn(f"{page}   F{i}", "ghost", lambda p=page: show_page(p)), True, True, 0)
+        pack(box, foot)
+
         def key(_w, e):
+            if e.keyval in shortcuts:
+                show_page(shortcuts[e.keyval])
+                return True
             if e.keyval in (Gdk.KEY_Down, Gdk.KEY_Up):
                 rows = [r for r in lst.get_children() if r.go]
                 if rows:

@@ -83,6 +83,14 @@ def web(path=""):
 
 
 _turn = {}
+
+
+def switch_live(on):
+    feed.ONLINE = on
+    feed.generation += 1
+    _turn.clear()
+
+
 def latest(key, work, done, wait=60):
     """Like thread(), for things asked again and again: one at a time, and a late answer never replaces a newer one."""
     now = time.monotonic()
@@ -99,12 +107,14 @@ def latest(key, work, done, wait=60):
 
 def thread(work, done):
     """Run work() off the UI thread, then done(result or None) on it."""
+    epoch = feed.generation
     def go():
+        feed.worker.generation = epoch
         try:
             r = work()
         except Exception:
             r = None
-        GLib.idle_add(lambda: (done(r), False)[1])
+        GLib.idle_add(lambda: (done(r) if epoch == feed.generation else None, False)[1])
     threading.Thread(target=go, daemon=True).start()
 
 
@@ -149,7 +159,7 @@ def tidy_pics(days=7, most=150_000_000):
 _pics = {}
 def coin_pic(url, px, im):
     """Fill im with a coin's picture, cached in memory and on disk."""
-    key = (url, px)
+    key = im.pump_pic = (url, px)
     if key in _pics:
         im.set_from_pixbuf(_pics[key])
         return
@@ -160,7 +170,7 @@ def coin_pic(url, px, im):
     def work():
         return round_pic(GdkPixbuf.Pixbuf.new_from_file_at_scale(pic_file(url), px, px, False))
     def done(pb):
-        if pb:
+        if pb and im.pump_pic == key:
             if len(_pics) > 300:
                 _pics.clear()
             _pics[key] = pb
@@ -175,9 +185,15 @@ def coin_row(c, px=34):
     coin_pic(c["image"], px, im)
     left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
     under = c["symbol"] + (f" \u00b7 {c['note']}" if c.get("note") else "")
-    pack(left, lab(c["name"] or c["symbol"], "name", width=19), lab(under, "small", "dim", width=24))
+    name = c["name"] or c["symbol"]
+    if c.get("delta") is not None and c.get("note"):
+        name, under = f"{c['symbol']}   {name}", c["note"]
+    pack(left, lab(name, "name", width=19), lab(under, "small", "mid", width=27))
     right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-    pack(right, lab(feed.usd(c.get("value", c["mc"])), "name", xalign=1), lab(feed.pct(c["change"]), "small", "up" if c["change"] >= 0 else "down", xalign=1))
+    value = feed.usd(c["value"]) if "value" in c else feed.cap(c)
+    delta = c.get("delta", feed.change(c))
+    color = "mid" if delta == "Unknown" else "up" if delta.startswith("+") else "down"
+    pack(right, lab(value, "name", xalign=1), lab(delta, "small", color, xalign=1))
     pack(row, im)
     row.pack_start(left, True, True, 0)
     row.pack_end(right, False, False, 0)
