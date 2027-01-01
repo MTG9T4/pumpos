@@ -1,0 +1,22 @@
+#!/bin/bash
+# Sets up the right GRUB for this computer without needing the internet.
+# (Debian's own version downloads it.) The UEFI one is already in the image;
+# the one for older BIOS computers comes from a package file we ship.
+set -e
+CHROOT=$(mount | grep proc | grep calamares | awk '{print $3}' | sed -e "s#/proc##g" | head -1)
+[ -n "$CHROOT" ] || { echo "can't find the new system"; exit 1; }
+if [ "$(mount | grep "$CHROOT " | cut -c -16)" = "/dev/mapper/luks" ]; then
+  # the disk key goes into the start-up image, so only root may read it
+  echo "UMASK=0077" > "$CHROOT/etc/initramfs-tools/conf.d/initramfs-permissions"
+fi
+# a disk that asks for its password must not have the option for a stored key
+[ -f "$CHROOT/etc/crypttab" ] && sed -i '/[[:space:]]none[[:space:]]/s/,\?keyscript=\/bin\/cat//' "$CHROOT/etc/crypttab"
+export DEBIAN_FRONTEND=noninteractive
+if [ ! -d /sys/firmware/efi/efivars ]; then
+  chroot "$CHROOT" dpkg --purge --force-depends --force-remove-protected grub-efi grub-efi-amd64 grub-efi-amd64-signed shim-signed
+  chroot "$CHROOT" sh -c 'dpkg -i /usr/share/pumpos/debs/grub-pc_*.deb'
+fi
+rm -rf "$CHROOT/usr/share/pumpos/debs"
+# list other systems on this computer in the boot menu
+grep -q '^GRUB_DISABLE_OS_PROBER=false' "$CHROOT/etc/default/grub" || echo 'GRUB_DISABLE_OS_PROBER=false' >> "$CHROOT/etc/default/grub"
+chroot "$CHROOT" /usr/sbin/update-grub

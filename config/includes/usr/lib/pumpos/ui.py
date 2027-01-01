@@ -1,0 +1,139 @@
+"""Small building blocks shared by the PumpOS shell windows."""
+import hashlib
+import os
+import subprocess
+import threading
+
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango  # noqa: E402
+import cairo  # noqa: E402
+import pumpfeed as feed  # noqa: E402
+
+CACHE = os.path.expanduser("~/.cache/pumpos")
+
+
+def lab(text="", *classes, xalign=0.0, width=0):
+    w = Gtk.Label(label=text, xalign=xalign)
+    for c in classes:
+        w.get_style_context().add_class(c)
+    if width:
+        w.set_ellipsize(Pango.EllipsizeMode.END)
+        w.set_max_width_chars(width)
+    return w
+
+
+def btn(child, css, fn, tip=None):
+    b = Gtk.Button()
+    b.add(child if isinstance(child, Gtk.Widget) else Gtk.Label(label=child))
+    b.get_style_context().add_class(css)
+    b.set_relief(Gtk.ReliefStyle.NONE)
+    b.connect("clicked", lambda *_: fn())
+    if tip:
+        b.set_tooltip_text(tip)
+        b.get_accessible().set_name(tip)
+    return b
+
+
+def icon(name, px):
+    im = Gtk.Image.new_from_icon_name(name, Gtk.IconSize.BUTTON)
+    im.set_pixel_size(px)
+    return im
+
+
+def pack(box, *kids, pad=0):
+    for k in kids:
+        box.pack_start(k, False, False, pad)
+    return box
+
+
+def rounded(win):
+    """Let a window have round corners: see-through behind its box."""
+    vis = win.get_screen().get_rgba_visual()
+    if vis and win.get_screen().is_composited():
+        win.set_visual(vis)
+    win.get_style_context().add_class("clear")
+
+
+def round_pic(pb):
+    w, h = pb.get_width(), pb.get_height()
+    r, s = w * .24, cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+    c = cairo.Context(s)
+    for x, y, a in ((w - r, r, -1), (w - r, h - r, 0), (r, h - r, 1), (r, r, 2)):
+        c.arc(x, y, r, a * 1.5708, (a + 1) * 1.5708)
+    c.clip()
+    Gdk.cairo_set_source_pixbuf(c, pb, 0, 0)
+    c.paint()
+    return Gdk.pixbuf_get_from_surface(s, 0, 0, w, h)
+
+
+def run(*argv):
+    try:
+        subprocess.Popen(argv, start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
+def web(path=""):
+    run("firefox-esr", "--new-tab", path if path.startswith("https://") else f"https://pump.fun/{path}")
+
+
+def thread(work, done):
+    """Run work() off the UI thread, then done(result or None) on it."""
+    def go():
+        try:
+            r = work()
+        except Exception:
+            r = None
+        GLib.idle_add(lambda: (done(r), False)[1])
+    threading.Thread(target=go, daemon=True).start()
+
+
+def pic_file(url):
+    """Download a coin picture once and return where it is. Call it off the UI thread."""
+    f = os.path.join(CACHE, "pics", hashlib.sha256(url.encode()).hexdigest())
+    if not os.path.exists(f):
+        data = feed.get(url, 3_000_000)
+        os.makedirs(os.path.dirname(f), exist_ok=True)
+        part = f"{f}.{threading.get_ident()}"
+        with open(part, "wb") as h:
+            h.write(data)
+        os.replace(part, f)
+    return f
+
+
+_pics = {}
+def coin_pic(url, px, im):
+    """Fill im with a coin's picture, cached in memory and on disk."""
+    key = (url, px)
+    if key in _pics:
+        im.set_from_pixbuf(_pics[key])
+        return
+    im.set_from_icon_name("pumpos", Gtk.IconSize.BUTTON)
+    im.set_pixel_size(px)
+    if not url.startswith("https://"):
+        return
+    def work():
+        return round_pic(GdkPixbuf.Pixbuf.new_from_file_at_scale(pic_file(url), px, px, False))
+    def done(pb):
+        if pb:
+            if len(_pics) > 300:
+                _pics.clear()
+            _pics[key] = pb
+            im.set_from_pixbuf(pb)
+    thread(work, done)
+
+
+def coin_row(c, px=34):
+    row = Gtk.Box(spacing=10)
+    im = Gtk.Image()
+    coin_pic(c["image"], px, im)
+    left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+    pack(left, lab(c["name"] or c["symbol"], "name", width=19), lab(c["symbol"], "small", "dim", width=16))
+    right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+    pack(right, lab(feed.usd(c["mc"]), "name", xalign=1), lab(feed.pct(c["change"]), "small", "up" if c["change"] >= 0 else "down", xalign=1))
+    pack(row, im)
+    row.pack_start(left, True, True, 0)
+    row.pack_end(right, False, False, 0)
+    return row

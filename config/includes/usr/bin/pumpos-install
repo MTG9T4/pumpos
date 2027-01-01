@@ -1,0 +1,4 @@
+#!/bin/sh
+# Opens the installer. Only useful from the live session.
+xhost +si:localuser:root >/dev/null 2>&1
+exec sudo -E env QT_QPA_PLATFORM=xcb QT_QPA_PLATFORMTHEME=gtk3 GTK_THEME=PumpOS calamares "$@"

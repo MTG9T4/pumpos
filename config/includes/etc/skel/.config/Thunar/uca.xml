@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<actions>
+<action><icon>utilities-terminal</icon><name>Open terminal here</name><unique-id>pump-1</unique-id><command>exo-open --working-directory %f --launch TerminalEmulator</command><description>Open a terminal in this folder</description><patterns>*</patterns><startup-notify/><directories/></action>
+<action><icon>pumpos</icon><name>Make coin picture (1000x1000)</name><unique-id>pump-2</unique-id><command>pump-art coin %F</command><description>Crop to a square for pump.fun</description><patterns>*</patterns><image-files/></action>
+<action><icon>pumpos</icon><name>Make coin banner (1500x500)</name><unique-id>pump-3</unique-id><command>pump-art banner %F</command><description>Crop to the pump.fun banner size</description><patterns>*</patterns><image-files/></action>
+</actions>

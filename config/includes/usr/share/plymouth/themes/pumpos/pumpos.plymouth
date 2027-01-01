@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=PumpOS
+Description=A pill that fills up while the computer boots
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/pumpos
+ScriptFile=/usr/share/plymouth/themes/pumpos/pumpos.script

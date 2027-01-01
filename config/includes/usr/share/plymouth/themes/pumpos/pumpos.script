@@ -1,0 +1,45 @@
+Window.SetBackgroundTopColor(0.055, 0.059, 0.067);
+Window.SetBackgroundBottomColor(0.055, 0.059, 0.067);
+for (i = 0; i <= 40; i++) frame[i] = Image("f" + i + ".png");
+pill = Sprite(frame[0]);
+W = Window.GetWidth(); H = Window.GetHeight();
+pill.SetX(W / 2 - frame[0].GetWidth() / 2);
+pill.SetY(H / 2 - frame[0].GetHeight() / 2);
+shown = 0; target = 0; down = 0;
+mode = Plymouth.GetMode();
+if (mode == "shutdown" || mode == "reboot") { down = 1; pill.SetOpacity(0); }
+
+# fast computers start in about 3 seconds, so the pill fills by the clock when that is ahead of the estimate
+fun progress(time, p) {
+  t = time / 3.5;
+  if (t > 0.9) t = 0.9;
+  if (p > t) t = p;
+  global.target = t * 40;
+  if (global.target > 39) global.target = 39;
+}
+Plymouth.SetBootProgressFunction(progress);
+fun refresh() {
+  if (global.down) return;
+  if (global.shown < global.target) { global.shown += 0.5; pill.SetImage(frame[Math.Int(global.shown)]); }
+}
+Plymouth.SetRefreshFunction(refresh);
+fun quit() { if (!global.down) pill.SetImage(frame[40]); }
+Plymouth.SetQuitFunction(quit);
+
+# disk password
+box.image = Image("entry.png"); dot = Image("bullet.png");
+dots[0] = NULL;
+fun hide() { global.box.sprite = NULL; global.label.sprite = NULL; for (i = 0; global.dots[i]; i++) global.dots[i] = NULL; }
+fun password(prompt, count) {
+  y = H / 2 + frame[0].GetHeight() / 2 + 20;
+  if (!box.sprite) { global.box.sprite = Sprite(box.image); box.sprite.SetPosition(W / 2 - box.image.GetWidth() / 2, y + 30, 10); }
+  img = Image.Text("Password to unlock this disk", 0.57, 0.59, 0.63);
+  if (!label.sprite) global.label.sprite = Sprite();
+  label.sprite.SetImage(img); label.sprite.SetPosition(W / 2 - img.GetWidth() / 2, y, 10);
+  for (i = 0; global.dots[i] || i < count; i++) {
+    if (!global.dots[i]) { global.dots[i] = Sprite(dot); global.dots[i].SetPosition(W / 2 - box.image.GetWidth() / 2 + 20 + i * 18, y + 50, 11); }
+    if (i < count && i < 21) global.dots[i].SetOpacity(1); else global.dots[i].SetOpacity(0);
+  }
+}
+Plymouth.SetDisplayPasswordFunction(password);
+Plymouth.SetDisplayNormalFunction(hide);

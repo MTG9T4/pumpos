@@ -1,0 +1,106 @@
+#!/usr/bin/python3
+"""pump: coins and software from the terminal."""
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, "/usr/lib/pumpos")
+import pumpfeed as feed  # noqa: E402
+
+TTY = sys.stdout.isatty()
+col = lambda code, s: f"\033[{code}m{s}\033[0m" if TTY else s
+green, red, yellow, dim, bold = (lambda s, c=c: col(c, s) for c in ("38;2;102;255;153", "38;2;255;102;128", "38;2;255;230;102", "38;2;145;150;161", "1"))
+
+HELP = f"""{bold(green('pump'))}  coins and software from the terminal
+
+  pump trending            pump.fun coins people are trading this hour
+  pump search <word>       find a coin by name or ticker
+  pump coin <CA>           price, market cap and safety checks for one coin
+  pump calls               your callouts and how each one did
+  pump open [CA]           open pump.fun, or one coin on it
+  pump get <app>           install software
+  pump dump <app>          remove software
+  pump update              update the whole system
+  pump fetch               show this computer
+"""
+
+
+def fail(msg):
+    print(red(msg), file=sys.stderr)
+    return 1
+
+
+def table(coins):
+    print(dim(f"  {'':>2}  {'TICKER':<15}{'MARKET CAP':>11}{'1H':>10}{'VOLUME 1H':>12}  CA"))
+    for i, c in enumerate(coins, 1):
+        ch = f"{feed.pct(c['change']):>10}"
+        print(f"  {dim(f'{i:>2}')}  {bold(f'{c['symbol']:<15}')}{feed.usd(c['mc']):>11}{(green if c['change'] >= 0 else red)(ch)}{feed.usd(c['volume']):>12}  {dim(c['ca'])}")
+
+
+def apt(*args):
+    return subprocess.call((["sudo"] if os.geteuid() else []) + ["apt", *args])
+
+
+def main(a):
+    cmd, rest = (a[0] if a else "help"), a[1:]
+    try:
+        if cmd in ("trending", "top"):
+            table(feed.trending())
+        elif cmd == "search" and rest:
+            hits = feed.search(" ".join(rest), 10)
+            if not hits:
+                return fail("No pump.fun coin found.")
+            table(hits)
+        elif cmd == "coin" and rest:
+            if not feed.is_ca(rest[0]):
+                return fail("That is not a contract address.")
+            hits = feed.search(rest[0], 1)
+            if not hits:
+                return fail("No trades found for that coin yet.")
+            c = hits[0]
+            print(f"\n  {bold(c['name'])} {dim(c['symbol'])}\n")
+            for k, v in (("Price", feed.price(c["price"])), ("Market cap", feed.usd(c["mc"])), ("Volume 1h", feed.usd(c["volume"]))):
+                print(f"  {dim(f'{k:<12}')}{v}")
+            print(f"  {dim(f'{'Change 1h':<12}')}{(green if c['change'] >= 0 else red)(feed.pct(c['change']))}\n")
+            try:
+                for k, v, level in feed.checks(c["ca"])["rows"]:
+                    print(f"  {dim(f'{k:<18}')}{ {'up': green, 'down': red}.get(level, yellow)(v)}")
+            except (OSError, ValueError):
+                print(dim("  Checks are not available right now."))
+            print(f"\n  {feed.coin_url(c['ca'])}\n")
+        elif cmd == "calls":
+            calls = feed.load("calls.json", [])
+            if not calls:
+                return fail("No callouts yet. Copy a CA and press Callout.")
+            now = feed.prices({c["ca"] for c in calls[-30:]})
+            for c in calls[-30:]:
+                mc = now.get(c["ca"], {}).get("mc", 0)
+                x = mc / c["mc"] if c["mc"] else 0
+                print(f"  {time.strftime('%d %b %H:%M', time.localtime(c['time']))}  {bold(f'{c['symbol']:<14}')}{feed.usd(c['mc']):>8} \u2192 {feed.usd(mc):<8}{(green if x >= 1 else red)(f'{x:.2f}x'):>8}")
+        elif cmd == "open":
+            if rest and not feed.is_ca(rest[0]):
+                return fail("That is not a contract address.")
+            subprocess.Popen(["firefox-esr", "--new-tab", feed.coin_url(rest[0]) if rest else "https://pump.fun"],
+                             start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        elif cmd in ("get", "install") and rest:
+            return apt("update") or apt("install", *rest)
+        elif cmd in ("dump", "remove") and rest:
+            return apt("remove", *rest)
+        elif cmd == "update":
+            return apt("update") or apt("full-upgrade")
+        elif cmd == "fetch":
+            os.execv(shutil.which("pumpfetch") or "/usr/bin/pumpfetch", ["pumpfetch"])
+        else:
+            print(HELP)
+            return 0 if cmd in ("help", "-h", "--help") else 1
+    except KeyboardInterrupt:
+        return 130
+    except (OSError, ValueError):
+        return fail("Can't reach the coin data. Check the internet connection.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,6 @@
+/work/
+*.iso
+*.qcow2
+.worktrees/
+__pycache__/
+/dist/

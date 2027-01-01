@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<channel name="xfce4-terminal" version="1.0">
+  <property name="font-name" type="string" value="Geist Mono 11"/>
+  <property name="font-use-system" type="bool" value="false"/>
+  <property name="color-foreground" type="string" value="#ebebeb"/>
+  <property name="color-background" type="string" value="#0e0f11"/>
+  <property name="color-cursor" type="string" value="#66ff99"/>
+  <property name="color-cursor-use-default" type="bool" value="false"/>
+  <property name="color-selection" type="string" value="#052e16"/>
+  <property name="color-selection-background" type="string" value="#66ff99"/>
+  <property name="color-selection-use-default" type="bool" value="false"/>
+  <property name="color-palette" type="string" value="#1e2024;#ff6680;#66ff99;#ffe666;#60a5fa;#c084fc;#5eead4;#c7cad1;#757c8a;#ff99aa;#8cffb3;#fff0a3;#93c5fd;#d8b4fe;#99f6e4;#ffffff"/>
+  <property name="misc-menubar-default" type="bool" value="false"/>
+  <property name="misc-toolbar-default" type="bool" value="false"/>
+  <property name="misc-default-geometry" type="string" value="110x30"/>
+  <property name="misc-cursor-shape" type="string" value="TERMINAL_CURSOR_SHAPE_IBEAM"/>
+  <property name="misc-cursor-blinks" type="bool" value="true"/>
+  <property name="scrolling-bar" type="string" value="TERMINAL_SCROLLBAR_NONE"/>
+</channel>

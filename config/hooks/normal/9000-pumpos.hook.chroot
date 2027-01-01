@@ -1,0 +1,100 @@
+#!/bin/sh
+# Runs inside the new system: turns Debian into PumpOS.
+set -e
+VERSION="${PUMPOS_VERSION:-1.0}"
+
+chmod 755 /usr/share/calamares/helpers/* /usr/bin/pump /usr/bin/pumpfetch /usr/bin/pump-shell /usr/bin/pumpos-install /usr/bin/pumpos-session /usr/bin/pump-art
+find /etc/skel /usr/share/themes/PumpOS /usr/share/icons/PumpOS /usr/share/backgrounds/pumpos /usr/lib/pumpos -type d -exec chmod 755 {} +
+
+# name (dpkg keeps its own copy, so updates don't undo it)
+dpkg-divert --local --rename --divert /usr/lib/os-release.debian /usr/lib/os-release
+cat > /usr/lib/os-release <<EOR
+PRETTY_NAME="PumpOS $VERSION"
+NAME="PumpOS"
+VERSION_ID="$VERSION"
+VERSION="$VERSION (Bonding)"
+VERSION_CODENAME=trixie
+DEBIAN_VERSION_FULL=$(cat /etc/debian_version)
+ID=pumpos
+ID_LIKE=debian
+HOME_URL="https://github.com/MTG9T4/pumpos"
+SUPPORT_URL="https://github.com/MTG9T4/pumpos/issues"
+BUG_REPORT_URL="https://github.com/MTG9T4/pumpos/issues"
+LOGO=pumpos
+EOR
+ln -sf ../usr/lib/os-release /etc/os-release
+echo "PumpOS $VERSION \\n \\l" > /etc/issue
+echo "PumpOS $VERSION" > /etc/issue.net
+printf '\nPumpOS is built on Debian. Fan-made, not affiliated with pump.fun.\nType "pump" to start.\n\n' > /etc/motd
+
+# icons: Papirus with green folders under our own
+for size in 16 22 24 32 48 64; do
+  src=/usr/share/icons/Papirus/${size}x${size}/places
+  out=/usr/share/icons/PumpOS/${size}x${size}/places
+  [ -d "$src" ] || continue
+  mkdir -p "$out"
+  for f in "$src"/folder-green.svg "$src"/folder-green-*.svg "$src"/user-green-*.svg; do
+    [ -e "$f" ] || continue
+    n=$(basename "$f" | sed 's/^folder-green/folder/; s/^user-green/user/')
+    sed 's/#87b158/#4be389/gi; s/#60924b/#1fa855/gi' "$f" > "$out/$n"
+  done
+  [ -e "$out/folder-public.svg" ] && ln -sf folder-public.svg "$out/folder-publicshare.svg"
+  rm -f "$out/user-home.svg"
+done
+{
+  echo '[Icon Theme]'; echo 'Name=PumpOS'; echo 'Comment=Coin tiles and green folders'
+  echo 'Inherits=Papirus-Dark,Papirus,Adwaita,hicolor'
+  echo 'Directories=scalable/apps,scalable/places,scalable/devices,16x16/places,22x22/places,24x24/places,32x32/places,48x48/places,64x64/places'
+  for d in apps places devices; do
+    c=$(echo "$d" | sed 's/apps/Applications/; s/places/Places/; s/devices/Devices/')
+    printf '\n[scalable/%s]\nContext=%s\nSize=128\nMinSize=8\nMaxSize=512\nType=Scalable\n' "$d" "$c"
+  done
+  for s in 16 22 24 32 48 64; do printf '\n[%sx%s/places]\nContext=Places\nSize=%s\nType=Fixed\n' $s $s $s; done
+} > /usr/share/icons/PumpOS/index.theme
+gtk-update-icon-cache -f /usr/share/icons/PumpOS || true
+gtk-update-icon-cache -f /usr/share/icons/hicolor || true
+fc-cache -f
+
+# wallpaper for every screen and for the login page
+mkdir -p /usr/share/images/desktop-base
+update-alternatives --install /usr/share/images/desktop-base/default desktop-background /usr/share/backgrounds/pumpos/bonding.png 900 || true
+update-alternatives --set desktop-background /usr/share/backgrounds/pumpos/bonding.png || true
+
+# language: English until the installer or the user changes it
+sed -i 's/^# *en_US.UTF-8/en_US.UTF-8/' /etc/locale.gen
+locale-gen
+echo 'LANG=en_US.UTF-8' > /etc/default/locale
+
+# boot splash and menu of the installed system
+plymouth-set-default-theme pumpos
+mkdir -p /etc/default/grub.d
+cat > /etc/default/grub.d/pumpos.cfg <<'EOG'
+# The word Debian has to come first: Secure Boot's signed GRUB looks in EFI/debian.
+GRUB_DISTRIBUTOR="Debian PumpOS"
+GRUB_THEME=/usr/share/grub/themes/pumpos/theme.txt
+GRUB_GFXMODE=1920x1080,1280x720,auto
+GRUB_TIMEOUT=3
+GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3"
+EOG
+
+# GRUB for older BIOS computers, so installing works offline
+mkdir -p /usr/share/pumpos/debs
+(cd /usr/share/pumpos/debs && apt-get download -o APT::Sandbox::User=root grub-pc)
+ls /usr/share/pumpos/debs/grub-pc_*.deb
+
+# installer: our pictures and words, and an "are you sure?" before it touches a disk
+sed -i 's/^branding:.*/branding: pumpos/; s/^prompt-install:.*/prompt-install: true/' /etc/calamares/settings.conf
+rm -f /etc/xdg/autostart/calamares-desktop-icon.desktop
+for f in /usr/share/applications/calamares-install-debian.desktop /usr/share/applications/calamares.desktop; do
+  [ -e "$f" ] && { grep -q '^NoDisplay' "$f" && sed -i 's/^NoDisplay.*/NoDisplay=true/' "$f" || echo 'NoDisplay=true' >> "$f"; }
+done
+
+# Debian's security fixes install themselves
+printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' > /etc/apt/apt.conf.d/20auto-upgrades
+
+# firewall on, nothing may connect in; compressed RAM; software sources for the installed system
+sed -i 's/^ENABLED=.*/ENABLED=yes/' /etc/ufw/ufw.conf
+systemctl enable ufw earlyoom zramswap 2>/dev/null || true
+printf 'ALGO=zstd\nPERCENT=50\nPRIORITY=100\n' > /etc/default/zramswap
+
+update-initramfs -u

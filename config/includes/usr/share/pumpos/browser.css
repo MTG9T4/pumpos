@@ -1,0 +1,28 @@
+@-moz-document url-prefix("chrome://browser/content/") {
+  :root {
+    --toolbox-bgcolor: #0e0f11 !important; --toolbox-bgcolor-inactive: #0e0f11 !important; --toolbox-textcolor: #ebebeb !important;
+    --lwt-accent-color: #0e0f11 !important; --lwt-accent-color-inactive: #0e0f11 !important; --lwt-text-color: #ebebeb !important;
+    --toolbar-bgcolor: #0e0f11 !important; --toolbar-color: #ebebeb !important; --toolbar-background-color: #0e0f11 !important;
+    --toolbar-field-background-color: #1e2024 !important; --toolbar-field-focus-background-color: #1e2024 !important;
+    --toolbar-field-color: #ebebeb !important; --toolbar-field-focus-color: #fff !important; --toolbar-field-border-color: transparent !important;
+    --toolbar-field-focus-border-color: #66ff99 !important; --focus-outline-color: #66ff99 !important;
+    --color-accent-primary: #66ff99 !important; --color-accent-primary-hover: #8cffb3 !important;
+    --button-primary-bgcolor: #66ff99 !important; --button-primary-color: #052e16 !important;
+    --tab-selected-bgcolor: #1e2024 !important; --tab-selected-background-color: #1e2024 !important; --tab-selected-textcolor: #fff !important; --tab-selected-color: #fff !important;
+    --tab-border-radius: 10px !important; --toolbarbutton-border-radius: 10px !important;
+    --arrowpanel-background: #16181b !important; --arrowpanel-color: #ebebeb !important; --arrowpanel-border-color: #2e3137 !important;
+    --panel-background: #16181b !important; --panel-background-color: #16181b !important; --panel-color: #ebebeb !important; --panel-border-color: #2e3137 !important;
+    --tabpanel-background-color: #0e0f11 !important; --chrome-content-separator-color: #1e2024 !important;
+    --urlbar-box-bgcolor: #26292e !important; --urlbar-box-background-color: #26292e !important;
+  }
+  #navigator-toolbox, #main-window, body { font-family: Geist, sans-serif !important; font-weight: 500; background-color: #0e0f11 !important; }
+  #TabsToolbar, #nav-bar, #PersonalToolbar { background: #0e0f11 !important; border: none !important; box-shadow: none !important; }
+  .tabbrowser-tab[selected] .tab-background { background: #1e2024 !important; box-shadow: none !important; }
+  .tabbrowser-tab:not([selected]) .tab-label { color: #9196a1 !important; }
+  .urlbar-background, #urlbar-background { border-radius: 12px !important; }
+  #PersonalToolbar .bookmark-item { color: #9196a1 !important; border-radius: 10px !important; padding: 4px 10px !important; }
+  #PersonalToolbar .bookmark-item:hover { color: #fff !important; background: #16181b !important; }
+  #PersonalToolbar .bookmark-item > .toolbarbutton-icon { display: none !important; }
+  #PersonalToolbar .bookmark-item[label="Create"] { background: #66ff99 !important; color: #052e16 !important; font-weight: 600 !important; }
+  #import-button { display: none !important; }
+}

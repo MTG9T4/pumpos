@@ -1,0 +1,34 @@
+/* pump.fun shapes on top of adw-gtk3: 10px buttons, pill switches, green focus */
+button { border-radius: 10px; font-weight: 500; }
+button.suggested-action { background: #66ff99; color: #052e16; }
+button.suggested-action:hover { background: #8cffb3; }
+entry { border-radius: 12px; background-color: #1e2024; }
+menu, .menu, .context-menu { background-color: #16181b; border: 1px solid #2e3137; border-radius: 12px; padding: 6px; }
+menuitem { border-radius: 8px; padding: 6px 10px; }
+menuitem:hover { background-color: #26292e; color: #ffffff; }
+tooltip { background-color: #1e2024; border: 1px solid #2e3137; border-radius: 10px; }
+scrollbar slider { background-color: rgba(217,229,255,.16); }
+scrollbar slider:hover { background-color: rgba(217,229,255,.24); }
+selection, *:selected { background-color: #1a5821; color: #ffffff; }
+.thunar .sidebar, .thunar placessidebar { background-color: #0e0f11; }
+.thunar .view, .thunar iconview { background-color: #0e0f11; }
+
+/* taskbar, the site's footer */
+.xfce4-panel.background { background-color: #0e0f11; border: none; color: #c7cad1; }
+.xfce4-panel .frame, .xfce4-panel frame, .xfce4-panel frame > border { border: none; box-shadow: none; }
+.xfce4-panel button { border-radius: 8px; margin: 3px 2px; padding: 0 8px; background: transparent; color: #9196a1; border: none; box-shadow: none; }
+.xfce4-panel button:hover { background-color: #16181b; color: #ffffff; }
+.xfce4-panel .tasklist button { background-color: #16181b; }
+.xfce4-panel button:checked { background-color: #1e2024; color: #66ff99; }
+
+/* notifications */
+#XfceNotifyWindow { background-color: #16181b; border: 1px solid #2e3137; border-radius: 14px; padding: 12px; color: #ebebeb; }
+#XfceNotifyWindow label#summary { font-weight: 600; color: #ffffff; }
+#XfceNotifyWindow progressbar progress { background-color: #66ff99; }
+
+/* login screen */
+#panel_window { background-color: #0e0f11; color: #c7cad1; }
+#login_window, #shutdown_dialog, #restart_dialog { background-color: #16181b; border: 1px solid #2e3137; border-radius: 18px; }
+#login_window #content_frame { padding: 24px; }
+#login_window #buttonbox_frame { background: transparent; border: none; padding: 0 24px 24px; }
+#login_window #login_button { background: #66ff99; color: #052e16; }

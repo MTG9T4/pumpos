@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=PumpOS shell
+Exec=pumpos-session
+OnlyShowIn=XFCE;
+NoDisplay=true

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=pump.fun
+Comment=Open pump.fun in the browser
+Exec=firefox-esr --new-tab https://pump.fun
+Icon=pumpfun-web
+Categories=Network;
+Keywords=coins;trade;memecoin;

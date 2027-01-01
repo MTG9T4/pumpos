@@ -1,0 +1,569 @@
+#!/usr/bin/python3
+"""The PumpOS desktop shell: top bar, live ticker, search, app grid and the coin card."""
+import json
+import os
+import sys
+
+sys.path.insert(0, "/usr/lib/pumpos")
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("GdkX11", "3.0")
+from gi.repository import Gdk, GdkX11, Gio, GLib, Gtk  # noqa: E402
+import pumpfeed as feed  # noqa: E402
+from trader import Trader  # noqa: E402
+from ui import btn, coin_pic, coin_row, icon, lab, pack, rounded, run, thread, web  # noqa: E402
+
+CONF = os.path.expanduser("~/.config/pumpos/shell.json")
+NAV = [("Home", ""), ("Coins", "explore"), ("Perps", "perps"), ("Predict", "predict"), ("Packs", "packs"), ("Leaderboard", "leaderboard")]
+# helpers that packages put in the menu but nobody opens from there
+HIDE = ("xfce-", "xfce4-", "org.kde.", "ktelnet", "panel-", "thunar-", "python3", "vim", "htop", "nm-applet", "blueman-adapters",
+        "gnome-disk-image", "calamares", "org.xfce.mousepad-settings")
+SHOW = ("xfce4-terminal.desktop", "xfce4-screenshooter.desktop", "xfce4-taskmanager.desktop", "xfce-settings-manager.desktop")
+# plain names, and the order of the first few
+NAMES = {"pumpfun-web": "pump.fun", "firefox-esr": "Firefox", "xfce4-terminal": "Terminal", "thunar": "Files", "xfce-settings-manager": "Settings",
+         "org.xfce.mousepad": "Text Editor", "org.xfce.ristretto": "Photos", "mpv": "Video Player", "atril": "Documents", "xarchiver": "Archives",
+         "galculator": "Calculator", "nm-connection-editor": "Network", "org.pulseaudio.pavucontrol": "Sound", "blueman-manager": "Bluetooth",
+         "xfce4-screenshooter": "Screenshot", "xfce4-taskmanager": "Task Manager", "org.gnome.DiskUtility": "Disks"}
+BAR_H, TICK_H, FOOT_H = 52, 32, 38
+
+CSS = b"""
+#bar, #ticker, #modal, #card, #pop { font-family: Geist, 'Noto Sans', sans-serif; color: #ebebeb; }
+#bar { background: #0e0f11; }
+#ticker { background: #0e0f11; border-bottom: 1px solid #1e2024; }
+#bar button, #ticker button, #modal button, #card button, #pop button { background: transparent; border: none; box-shadow: none; text-shadow: none; outline: none; min-height: 0; padding: 0; }
+#bar .nav { color: #9196a1; font-size: 14px; font-weight: 500; padding: 0 12px; min-height: 36px; border-radius: 10px; }
+#bar .nav:hover { color: #ebebeb; background: rgba(217,229,255,.06); }
+#bar .logo { padding: 4px 6px; border-radius: 10px; }
+#bar .logo:hover { background: rgba(217,229,255,.06); }
+#bar .search { background: #1e2024; border-radius: 12px; padding: 0 8px 0 12px; min-height: 36px; color: #9196a1; font-size: 14px; }
+#bar .search:hover { background: #26292e; }
+.key { background: rgba(217,229,255,.08); border-radius: 5px; color: #9196a1; font-size: 11px; padding: 3px 7px; }
+#bar .round { background: rgba(217,229,255,.06); border-radius: 18px; min-width: 36px; min-height: 36px; color: #c7cad1; }
+#bar .round:hover { background: rgba(217,229,255,.14); }
+#bar .green, #modal .green { background: #66ff99; color: #052e16; border-radius: 10px; padding: 0 16px; min-height: 36px; font-size: 14px; font-weight: 600; }
+#bar .green:hover, #modal .green:hover { background: #8cffb3; }
+#ticker .coin { padding: 0 12px; min-height: 26px; border-radius: 8px; font-size: 12px; }
+#ticker .coin:hover { background: #16181b; }
+#ticker .tag { color: #757c8a; font-size: 12px; padding: 0 12px 0 16px; }
+.sym { color: #ebebeb; font-weight: 500; } .dim { color: #757c8a; } .mid { color: #9196a1; }
+.up { color: #66ff99; } .down { color: #ff6680; }
+.clear { background: transparent; }
+#modal, #pop { background: #0e0f11; border: 1px solid #2e3137; border-radius: 16px; }
+#modal .foot { border-radius: 0 0 16px 16px; }
+#modal entry { background: #1e2024; color: #fff; border: none; box-shadow: none; border-radius: 12px; font-size: 16px; min-height: 46px; padding: 0 14px; caret-color: #66ff99; }
+#modal .head { color: #757c8a; font-size: 12px; padding: 12px 10px 4px; }
+#modal list, #modal row, #modal flowbox, #modal flowboxchild, #modal scrolledwindow, #modal viewport, #card list, #card row { background: transparent; outline: none; }
+#modal row { border-radius: 10px; padding: 8px 10px; }
+#modal row:hover { background: #16181b; } #modal row:selected { background: #1e2024; color: #fff; }
+#modal .tab { color: #9196a1; font-size: 15px; font-weight: 500; padding: 8px 2px; margin-right: 20px; border-radius: 0; border-bottom: 2px solid transparent; }
+#modal .tab:hover { color: #ebebeb; } #modal .tab.on { color: #fff; border-bottom-color: #fff; }
+#modal flowboxchild { padding: 0; } 
+#modal .app { background: #16181b; border: 1px solid #1e2024; border-radius: 14px; padding: 14px 8px; }
+#modal .app:hover, #modal .app:focus { border-color: #66ff99; background: #1e2024; }
+#modal .foot { border-top: 1px solid #1e2024; }
+#modal .ghost { background: #1e2024; color: #ebebeb; border-radius: 10px; padding: 0 14px; min-height: 36px; font-size: 13px; font-weight: 500; }
+#modal .ghost:hover { background: #26292e; }
+#card { background: #0e0f11; border: 1px solid #1e2024; border-radius: 16px; }
+#card .title { font-size: 14px; font-weight: 600; }
+#card .link { color: #9196a1; font-size: 12px; padding: 4px 6px; border-radius: 8px; } #card .link:hover { color: #fff; }
+#card .line { background: #1e2024; min-height: 1px; }
+#card row { border-radius: 10px; padding: 7px 8px; } #card row:hover { background: #16181b; }
+.name { font-size: 14px; font-weight: 500; } .small { font-size: 12px; }
+#card .tab { color: #9196a1; font-size: 13px; font-weight: 500; padding: 4px 0 9px; margin-right: 18px; border-radius: 0; border-bottom: 2px solid transparent; }
+#card .tab:hover { color: #ebebeb; } #card .tab.on { color: #fff; border-bottom-color: #fff; }
+.big { font-size: 20px; font-weight: 600; } .warn { color: #ffe666; }
+#modal .box { background: #16181b; border-radius: 12px; padding: 10px 14px; }
+#modal .in entry { min-height: 38px; font-size: 14px; }
+#pop button { color: #ebebeb; font-size: 14px; padding: 9px 12px; border-radius: 8px; } #pop button:hover { background: #1e2024; }
+"""
+
+
+class Shell(Trader, Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="fun.pumpos.Shell", flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+        self.conf = {"live": True, "card": True, "clip": True, "bonded": True}
+        try:
+            with open(CONF) as f:
+                self.conf.update(json.load(f))
+        except (OSError, ValueError):
+            pass
+        self.coins, self.modal, self.ready, self.misses = [], None, False, 0
+
+    # ---- start
+    def do_command_line(self, cl):
+        args = cl.get_arguments()[1:]
+        if not self.ready:
+            self.build()
+        if "--search" in args:
+            self.toggle("search", self.open_search)
+        elif "--callout" in args:
+            self.callout_last()
+        elif "--coin" in args[:1] and len(args) == 2 and feed.CA.match(args[1]):
+            self.coin_panel(args[1])
+        elif "--apps" in args:
+            self.toggle("apps", self.open_apps)
+        return 0
+
+    def build(self):
+        self.ready = True
+        self.hold()
+        p = Gtk.CssProvider()
+        p.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), p, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+        self.make_bar()
+        self.make_card()
+        scr = Gdk.Screen.get_default()
+        scr.connect("size-changed", lambda *_: GLib.timeout_add(250, self.place))
+        scr.connect("monitors-changed", lambda *_: GLib.timeout_add(250, self.place))
+        self.place()
+        self.start_trader()
+        self.refresh()
+        GLib.timeout_add_seconds(60, self.refresh)
+        GLib.timeout_add(33, self.scroll)
+
+    def save(self):
+        os.makedirs(os.path.dirname(CONF), exist_ok=True)
+        with open(CONF, "w") as f:
+            json.dump(self.conf, f)
+
+    # ---- top bar
+    def make_bar(self):
+        w = self.bar = Gtk.Window(type=Gtk.WindowType.TOPLEVEL, title="PumpOS bar")
+        w.set_type_hint(Gdk.WindowTypeHint.DOCK)
+        w.set_decorated(False)
+        w.set_resizable(False)
+        w.stick()
+        w.connect("delete-event", lambda *_: True)
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        bar = Gtk.Box(spacing=2, name="bar")
+        bar.set_size_request(-1, BAR_H)
+        mid = lambda x: (x.set_valign(Gtk.Align.CENTER), x)[1]
+        bar.pack_start(mid(btn(icon("pumpos", 28), "logo", web, "pump.fun")), False, False, 8)
+        self.nav = []
+        for name, path in NAV:
+            b = mid(btn(name, "nav", lambda p=path: web(p)))
+            self.nav.append(b)
+            bar.pack_start(b, False, False, 0)
+        more = mid(btn("More", "nav", self.open_more))
+        self.more = more
+        bar.pack_start(more, False, False, 0)
+        inner = Gtk.Box(spacing=10)
+        pack(inner, icon("system-search-symbolic", 16), lab("Search anything"))
+        inner.pack_end(mid(lab("Super", "key")), False, False, 0)
+        self.sbtn = mid(btn(inner, "search", self.open_search, "Search apps, coins and contracts"))
+        self.sbtn.set_size_request(290, -1)
+        bar.pack_start(self.sbtn, False, False, 10)
+        bar.pack_end(mid(btn("Apps", "green", lambda: self.toggle("apps", self.open_apps))), False, False, 14)
+        bar.pack_end(mid(btn(icon("list-add-symbolic", 16), "round", lambda: web("create"), "Create a coin on pump.fun")), False, False, 6)
+        tick = Gtk.Box(name="ticker")
+        tick.set_size_request(-1, TICK_H)
+        self.tag = lab("Trending 1h", "tag")
+        tick.pack_start(self.tag, False, False, 0)
+        self.view = Gtk.ScrolledWindow()
+        self.view.set_policy(Gtk.PolicyType.EXTERNAL, Gtk.PolicyType.NEVER)
+        self.strip = Gtk.Box()
+        self.view.add(self.strip)
+        self.hover = False
+        self.view.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)
+        self.view.connect("enter-notify-event", lambda *_: setattr(self, "hover", True))
+        self.view.connect("leave-notify-event", lambda _w, e: setattr(self, "hover", e.detail == Gdk.NotifyType.INFERIOR))
+        tick.pack_start(self.view, True, True, 0)
+        pack(col, bar, tick)
+        w.add(col)
+
+    def place(self):
+        d = Gdk.Display.get_default()
+        mon = d.get_primary_monitor() or d.get_monitor(0)
+        if not mon:
+            return False
+        g, s = mon.get_geometry(), mon.get_scale_factor()
+        self.geo = g
+        # narrow screens drop links from the right, as the site does
+        room = g.width - 14 - 44 - 60 - 310 - 130
+        for b in self.nav:
+            need = b.get_preferred_width()[1] + 2 if b.get_visible() or not self.bar.get_realized() else getattr(b, "need", 90)
+            b.need = max(need, getattr(b, "need", 0))
+            room -= b.need
+            b.set_no_show_all(room < 0)
+            b.set_visible(room >= 0)
+        self.bar.set_size_request(g.width, BAR_H + TICK_H)
+        self.bar.resize(g.width, BAR_H + TICK_H)
+        self.bar.show_all()
+        self.bar.move(g.x, g.y)
+        xid = self.bar.get_window().get_xid()
+        top = (g.y + BAR_H + TICK_H) * s
+        strut = f"0, 0, {top}, 0, 0, 0, 0, 0, {g.x * s}, {(g.x + g.width) * s - 1}, 0, 0"
+        run("xprop", "-id", str(xid), "-f", "_NET_WM_STRUT_PARTIAL", "32c", "-set", "_NET_WM_STRUT_PARTIAL", strut)
+        run("xprop", "-id", str(xid), "-f", "_NET_WM_STRUT", "32c", "-set", "_NET_WM_STRUT", f"0, 0, {top}, 0")
+        self.show_card()
+        return False
+
+    def scroll(self):
+        a = self.view.get_hadjustment()
+        half = getattr(self, "loop", 0)
+        if half and not self.hover:
+            v = a.get_value() + 1
+            a.set_value(v - half if v >= half else v)
+        return True
+
+    # ---- data
+    def refresh(self):
+        if self.conf["live"]:
+            thread(feed.trending, self.got)
+        else:
+            self.got(None)
+        return True
+
+    def got(self, coins):
+        if coins:
+            self.coins, self.misses = coins, 0
+        else:
+            self.misses += 1
+        # after three missed minutes old prices are not "live", so stop showing them
+        if not self.conf["live"] or (self.misses >= 3 and self.coins):
+            self.coins = []
+        if self.misses and not self.coins and self.conf["live"]:
+            GLib.timeout_add_seconds(8, lambda: (thread(feed.trending, lambda c: c and self.got(c)), False)[1])
+        self.tag.set_text("Trending 1h" if self.coins else ("Live prices are off" if not self.conf["live"] else "Waiting for internet"))
+        self.fill_ticker()
+        self.fill_card()
+
+    def fill_ticker(self):
+        for k in self.strip.get_children():
+            k.destroy()
+        self.loop = 0
+        if not self.coins:
+            return
+        def item(c):
+            b = Gtk.Box(spacing=7)
+            im = Gtk.Image()
+            coin_pic(c["image"], 16, im)
+            pack(b, im, lab(c["symbol"], "sym"), lab(feed.usd(c["mc"]), "mid"), lab(feed.pct(c["change"]), "up" if c["change"] >= 0 else "down"))
+            return btn(b, "coin", lambda: self.coin_panel(c["ca"], c))
+        copies = 3
+        for _ in range(copies):
+            for c in self.coins:
+                self.strip.pack_start(item(c), False, False, 0)
+        self.strip.show_all()
+        def measure():
+            self.loop = self.strip.get_preferred_width()[1] / copies
+            return False
+        GLib.timeout_add(200, measure)
+
+    # ---- "What's happening" card
+    def make_card(self):
+        w = self.card = Gtk.Window(type=Gtk.WindowType.TOPLEVEL, title="What's happening")
+        w.set_decorated(False)
+        w.set_resizable(False)
+        w.set_skip_taskbar_hint(True)
+        w.set_skip_pager_hint(True)
+        w.set_keep_below(True)
+        w.set_accept_focus(False)
+        w.stick()
+        w.connect("delete-event", lambda *_: True)
+        rounded(w)
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, name="card")
+        head = Gtk.Box()
+        head.pack_start(lab("What's happening", "title"), True, True, 0)
+        head.pack_end(btn("View all \u2192", "link", lambda: web("explore")), False, False, 0)
+        head.set_border_width(12)
+        self.tabs, self.tab = Gtk.Box(), "Trending"
+        self.tabs.set_margin_start(14)
+        for t in ("Trending", "Bonded", "Watchlist"):
+            b = btn(t, "tab", lambda t=t: self.pick_tab(t))
+            b.name_ = t
+            self.tabs.pack_start(b, False, False, 0)
+        line = Gtk.Box()
+        line.get_style_context().add_class("line")
+        self.rows = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        self.rows.set_border_width(6)
+        self.rows.connect("row-activated", lambda _l, r: self.coin_panel(r.ca, r.coin))
+        self.empty = lab("", "small", "dim", xalign=.5)
+        self.empty.set_line_wrap(True)
+        self.empty.set_max_width_chars(34)
+        self.empty.set_justify(Gtk.Justification.CENTER)
+        self.empty.set_margin_top(18)
+        self.empty.set_margin_bottom(24)
+        pack(col, head, self.tabs, line, self.rows, self.empty)
+        w.add(col)
+        col.show_all()
+
+    def pick_tab(self, name):
+        self.tab = name
+        self.fill_card()
+
+    def fill_card(self):
+        for t in self.tabs.get_children():
+            ctx = t.get_style_context()
+            ctx.add_class("on") if t.name_ == self.tab else ctx.remove_class("on")
+        for k in self.rows.get_children():
+            k.destroy()
+        coins, hint = {"Trending": (self.coins[:6], "Waiting for internet"),
+                       "Bonded": (self.bonds[:6], "Coins show up here the moment they bond."),
+                       "Watchlist": (self.watch_coins()[:8], "Copy any CA and press Watch.")}[self.tab]
+        if not self.conf["live"]:
+            coins, hint = [], "Live prices are off."
+        for c in coins:
+            r = Gtk.ListBoxRow()
+            r.ca, r.coin = c["ca"], c
+            r.add(coin_row(c))
+            self.rows.add(r)
+        self.rows.show_all()
+        self.empty.set_text(hint)
+        self.empty.set_visible(not coins)
+        self.show_card()
+
+    def show_card(self):
+        g = getattr(self, "geo", None)
+        if not g or not self.conf["card"] or g.width < 1100 or g.height < 640:
+            self.card.hide()
+            return
+        self.card.set_size_request(310, -1)
+        self.card.resize(310, 1)
+        self.card.show()
+        self.card.move(g.x + g.width - 310 - 24, g.y + BAR_H + TICK_H + 24)
+
+    # ---- pop-ups
+    def close(self):
+        if self.modal:
+            m, self.modal = self.modal, None
+            m.destroy()
+
+    def toggle(self, kind, opener):
+        if self.modal and self.modal.kind == kind:
+            self.close()
+        else:
+            opener()
+
+    def window(self, kind, w, h, name="modal"):
+        self.close()
+        m = self.modal = Gtk.Window(type=Gtk.WindowType.TOPLEVEL, title="PumpOS")
+        m.kind = kind
+        m.set_type_hint(Gdk.WindowTypeHint.DIALOG)
+        m.set_decorated(False)
+        m.set_skip_taskbar_hint(True)
+        m.set_keep_above(True)
+        m.set_default_size(w, h)
+        rounded(m)
+        m.connect("key-press-event", lambda _w, e: (self.close(), True)[1] if e.keyval == Gdk.KEY_Escape else False)
+        m.connect("focus-out-event", lambda *_: GLib.timeout_add(120, lambda: (self.close() if self.modal is m and not m.is_active() else None, False)[1]))
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, name=name)
+        m.add(box)
+        return m, box
+
+    def reveal(self, m, x, y):
+        m.show_all()
+        m.move(int(x), int(y))
+        m.present_with_time(GdkX11.x11_get_server_time(m.get_window()))
+
+    def open_more(self):
+        m, box = self.window("more", 230, 10, "pop")
+        box.set_border_width(1)
+        def add(text, fn):
+            b = btn(lab(text), "item", lambda: (self.close(), fn()))
+            box.pack_start(b, False, False, 1)
+        for b, (name, path) in zip(self.nav, NAV):
+            if not b.get_visible():
+                add(name, lambda p=path: web(p))
+        add("Deck", lambda: web("deck"))
+        add("My calls", self.open_calls)
+        add("Terminal", lambda: run("xfce4-terminal"))
+        add("Settings", lambda: run("xfce4-settings-manager"))
+        add("Hide coin card" if self.conf["card"] else "Show coin card", lambda: self.flip("card"))
+        add("Stop reading copied CAs" if self.conf["clip"] else "Read copied CAs", lambda: self.flip("clip"))
+        add("Turn bonding alerts off" if self.conf["bonded"] else "Turn bonding alerts on", lambda: self.flip("bonded"))
+        add("Turn live prices off" if self.conf["live"] else "Turn live prices on", lambda: self.flip("live"))
+        add("About PumpOS", lambda: run("xfce4-terminal", "--hold", "-x", "pumpfetch"))
+        a = self.more.get_allocation()
+        self.reveal(m, self.geo.x + a.x, self.geo.y + BAR_H)
+
+    def flip(self, key):
+        self.conf[key] = not self.conf[key]
+        self.save()
+        if key == "live":
+            self.misses = 0
+            self.refresh()
+        else:
+            self.show_card()
+
+    def launch(self, app):
+        self.close()
+        try:
+            app.launch([], Gdk.Display.get_default().get_app_launch_context())
+        except GLib.Error:
+            pass
+
+    @staticmethod
+    def apps():
+        out, first = {}, list(NAMES)[:5]
+        for a in Gio.AppInfo.get_all():
+            i = a.get_id() or ""
+            if a.should_show() and (i in SHOW or not i.startswith(HIDE)):
+                key = i.removesuffix(".desktop")
+                a.title = NAMES.get(key) or a.get_display_name()
+                out.setdefault(a.title, (first.index(key) if key in first else 9, a.title.lower(), a))
+        return [v[2] for v in sorted(out.values(), key=lambda v: v[:2])]
+
+    def open_apps(self):
+        W, H = min(860, self.geo.width - 40), min(620, self.geo.height - BAR_H - TICK_H - FOOT_H - 30)
+        m, box = self.window("apps", W, H)
+        tabs = Gtk.Box()
+        tabs.set_margin_start(22)
+        tabs.set_margin_top(12)
+        flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, row_spacing=10, column_spacing=10,
+                           min_children_per_line=3, max_children_per_line=6, valign=Gtk.Align.START)
+        flow.set_border_width(18)
+        groups = {"All": None, "Internet": "Network", "Media": "AudioVideo;Graphics", "Tools": "Utility;Office;Archiving", "System": "System;Settings"}
+        every = self.apps()
+        def show(name):
+            for k in flow.get_children():
+                k.destroy()
+            for t in tabs.get_children():
+                ctx = t.get_style_context()
+                ctx.add_class("on") if t.name_ == name else ctx.remove_class("on")
+            want = groups[name]
+            for a in every:
+                cats = (a.get_categories() or "").split(";")
+                if want and not any(c in cats for c in want.split(";")):
+                    continue
+                v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+                im = Gtk.Image.new_from_gicon(a.get_icon(), Gtk.IconSize.DIALOG) if a.get_icon() else icon("application-x-executable", 44)
+                im.set_pixel_size(44)
+                pack(v, im, lab(a.title, "small", xalign=.5, width=14))
+                flow.add(btn(v, "app", lambda a=a: self.launch(a), a.get_description() or a.title))
+            flow.show_all()
+        for g in groups:
+            t = btn(g, "tab", lambda g=g: show(g))
+            t.name_ = g
+            tabs.pack_start(t, False, False, 0)
+        sc = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        sc.add(flow)
+        foot = Gtk.Box(spacing=8)
+        foot.get_style_context().add_class("foot")
+        for text, argv in (("Lock", ["xflock4"]), ("Log out", ["xfce4-session-logout", "--logout"]),
+                           ("Shut down", ["xfce4-session-logout"])):
+            b = btn(text, "ghost", lambda argv=argv: (self.close(), run(*argv)))
+            b.set_margin_top(12)
+            b.set_margin_bottom(12)
+            if text == "Lock":
+                b.set_margin_start(18)
+            foot.pack_start(b, False, False, 0)
+        if os.path.exists("/usr/share/applications/pumpos-install.desktop") and os.path.isdir("/run/live"):
+            b = btn("Install PumpOS", "green", lambda: (self.close(), run("pumpos-install")))
+            b.set_margin_top(12)
+            b.set_margin_bottom(12)
+            foot.pack_end(b, False, False, 18)
+        box.pack_start(tabs, False, False, 0)
+        box.pack_start(sc, True, True, 0)
+        box.pack_start(foot, False, False, 0)
+        show("All")
+        self.reveal(m, self.geo.x + self.geo.width - W - 14, self.geo.y + BAR_H + TICK_H + 8)
+
+    def open_search(self):
+        W = min(600, self.geo.width - 40)
+        m, box = self.window("search", W, 500)
+        box.set_border_width(0)
+        entry = Gtk.Entry(placeholder_text="Search apps, coins, or paste a CA")
+        entry.set_margin_top(14)
+        entry.set_margin_start(14)
+        entry.set_margin_end(14)
+        lst = Gtk.ListBox(activate_on_single_click=True)
+        lst.set_margin_start(8)
+        lst.set_margin_end(8)
+        sc = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        sc.add(lst)
+        box.pack_start(entry, False, False, 0)
+        box.pack_start(sc, True, True, 6)
+        every, state = self.apps(), {"n": 0}
+
+        def add(child, go):
+            r = Gtk.ListBoxRow()
+            r.go = go
+            r.add(child)
+            lst.add(r)
+        def head(text):
+            r = Gtk.ListBoxRow(selectable=False, activatable=False)
+            r.go = None
+            r.add(lab(text, "head"))
+            lst.add(r)
+        def simple(img, title, sub):
+            b = Gtk.Box(spacing=12)
+            im = img if isinstance(img, Gtk.Widget) else Gtk.Image.new_from_gicon(img, Gtk.IconSize.BUTTON)
+            im.set_pixel_size(32)
+            t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            pack(t, lab(title, "name", width=44), lab(sub, "small", "dim", width=52))
+            return pack(b, im, t)
+        def draw(q, coins, note=None):
+            for k in lst.get_children():
+                k.destroy()
+            ql = q.lower()
+            ca = bool(feed.CA.match(q))
+            if q and not ca:
+                hits = [a for a in every if ql in a.title.lower() or ql in a.get_display_name().lower() or ql in (a.get_description() or "").lower()
+                        or any(ql in k.lower() for k in (a.get_keywords() or []))]
+                hits.sort(key=lambda a: not a.title.lower().startswith(ql))
+                if hits:
+                    head("Apps")
+                    for a in hits[:4]:
+                        add(simple(a.get_icon() or Gio.ThemedIcon.new("application-x-executable"), a.title, a.get_description() or ""), lambda a=a: self.launch(a))
+            if coins:
+                head("Coins" if q else "Trending now")
+                for c in coins:
+                    add(coin_row(c), lambda c=c: self.coin_panel(c["ca"], c))
+            if ca:
+                head("Contract")
+                add(simple(icon("pumpos", 32), "Check this coin", q), lambda: self.coin_panel(q))
+                add(simple(icon("pumpos", 32), "Open it on pump.fun", q), lambda: web(feed.coin_url(q)))
+            if note:
+                head(note)
+            lst.show_all()
+            first = next((r for r in lst.get_children() if r.go), None)
+            if first:
+                lst.select_row(first)
+        def changed(*_):
+            state["n"] += 1
+            n, q = state["n"], entry.get_text().strip()
+            if not q:
+                draw("", self.coins[:6])
+                return
+            ask = len(q) >= 2 and self.conf["live"]
+            draw(q, [], "Searching coins\u2026" if ask else None)
+            if not ask:
+                return
+            def later():
+                if n == state["n"] and self.modal is m:
+                    def got(r):
+                        if n == state["n"] and self.modal is m:
+                            draw(q, r or [], "No internet. Apps still work." if r is None else (None if r else "No coin found."))
+                    thread(lambda: feed.search(q), got)
+                return False
+            GLib.timeout_add(350, later)
+        def go(row):
+            if row and row.go:
+                f = row.go
+                self.close()
+                f()
+        def key(_w, e):
+            if e.keyval in (Gdk.KEY_Down, Gdk.KEY_Up):
+                rows = [r for r in lst.get_children() if r.go]
+                if rows:
+                    cur = lst.get_selected_row()
+                    i = rows.index(cur) if cur in rows else -1
+                    i = max(0, min(len(rows) - 1, i + (1 if e.keyval == Gdk.KEY_Down else -1)))
+                    lst.select_row(rows[i])
+                    a, al = sc.get_vadjustment(), rows[i].get_allocation()
+                    a.clamp_page(al.y, al.y + al.height)
+                return True
+            return False
+        entry.connect("changed", changed)
+        entry.connect("key-press-event", key)
+        entry.connect("activate", lambda *_: go(lst.get_selected_row()))
+        lst.connect("row-activated", lambda _l, r: go(r))
+        draw("", self.coins[:6])
+        self.reveal(m, self.geo.x + (self.geo.width - W) / 2, self.geo.y + BAR_H + TICK_H + 40)
+        entry.grab_focus()
+
+
+if __name__ == "__main__":
+    sys.exit(Shell().run(sys.argv))

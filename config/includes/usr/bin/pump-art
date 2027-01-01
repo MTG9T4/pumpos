@@ -1,0 +1,17 @@
+#!/usr/bin/python3
+"""pump-art: crop a picture to the sizes pump.fun uses. usage: pump-art coin|banner <picture>..."""
+import os
+import sys
+from PIL import Image, ImageOps
+
+SIZES = {"coin": (1000, 1000), "banner": (1500, 500)}
+if len(sys.argv) < 3 or sys.argv[1] not in SIZES:
+    sys.exit(__doc__)
+kind = sys.argv[1]
+for src in sys.argv[2:]:
+    base = os.path.splitext(src)[0]
+    out = f"{base}-{kind}.png"
+    im = ImageOps.exif_transpose(Image.open(src))
+    im = ImageOps.fit(im.convert("RGBA" if "A" in im.getbands() else "RGB"), SIZES[kind], Image.LANCZOS)
+    im.save(out, optimize=True)
+    print(f"{out}  {SIZES[kind][0]}x{SIZES[kind][1]}  {os.path.getsize(out) / 1e6:.1f} MB")

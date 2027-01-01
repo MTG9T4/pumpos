@@ -1,0 +1,462 @@
+"""The parts of the shell made for traders.
+
+Copy a contract address in any app and the coin comes up with its checks. Watch coins and get
+told when they move. Hear about a coin when it bonds. Make a callout card and keep the record.
+Pin a coin and it becomes an app on the desktop."""
+import hashlib
+import json
+import os
+import subprocess
+import threading
+import time
+
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Notify", "0.7")
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Notify  # noqa: E402
+import pumpfeed as feed  # noqa: E402
+from ui import btn, coin_pic, icon, lab, pack, pic_file, run, thread, web  # noqa: E402
+
+MOVE = 0.25          # tell the user when a watched coin moved this much since the last alert
+LIVE_WS = "wss://pumpportal.fun/api/data"
+
+
+class Trader:
+    def start_trader(self):
+        Notify.init("PumpOS")
+        self.watch = feed.load("watch.json", {})
+        self.calls = feed.load("calls.json", [])
+        self.now, self.bonds, self.notes, self.last_ca, self.last_bond = {}, [], [], None, 0
+        clip = self.clip = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+        clip.connect("owner-change", lambda *_: self.copied())
+        GLib.timeout_add_seconds(20, self.poll)
+        self.poll()
+        threading.Thread(target=self.listen, daemon=True).start()
+
+    # ---- copy a CA anywhere
+    def copied(self):
+        if self.conf["clip"] and self.conf["live"]:
+            self.clip.request_text(lambda _c, text: self.seen(text))
+
+    def seen(self, text):
+        ca = feed.find_ca(text or "")
+        if not ca or ca == getattr(self, "own", None):
+            self.own = None
+            return
+        if self.last_ca and self.last_ca[0] == ca and time.time() - self.last_ca[1] < 3:
+            return
+        self.last_ca = (ca, time.time())
+        # a copied wallet is an address too: stay quiet unless it is a coin
+        thread(lambda: feed.prices({ca}).get(ca), lambda c: c and self.coin_panel(ca, c, quiet=True))
+
+    def coin_panel(self, ca, c=None, quiet=False):
+        """The coin, its checks, and what you can do with it. quiet: don't take the keyboard."""
+        W = 400
+        m, box = self.window("coin", W, 10)
+        if quiet:
+            m.set_type_hint(Gdk.WindowTypeHint.NOTIFICATION)
+            m.set_focus_on_map(False)
+        box.set_spacing(12)
+        box.set_border_width(1)
+        top = Gtk.Box(spacing=12)
+        for side in ("start", "end", "top"):
+            getattr(top, f"set_margin_{side}")(16)
+        im = Gtk.Image()
+        coin_pic((c or {}).get("image", ""), 52, im)
+        name, sym = lab((c or {}).get("name") or "Loading\u2026", "big", width=20), lab("", "mid")
+        names = pack(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2), name, sym)
+        mc, ch = lab("", "big", xalign=1), lab("", "up", xalign=1)
+        nums = pack(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2), mc, ch)
+        pack(top, im)
+        top.pack_start(names, True, True, 0)
+        top.pack_end(nums, False, False, 0)
+        facts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
+        facts.get_style_context().add_class("box")
+        facts.set_margin_start(16)
+        facts.set_margin_end(16)
+        pack(facts, lab("Checking\u2026", "small", "dim"))
+        state = {"c": c}
+
+        def fill(c):
+            if not c or self.modal is not m:
+                if self.modal is m and not state["c"]:
+                    name.set_text("No trades yet")
+                    sym.set_text(f"{ca[:6]}\u2026{ca[-6:]}")
+                return
+            state["c"] = c
+            name.set_text(c["name"] or c["symbol"])
+            sym.set_text(c["symbol"])
+            mc.set_text(feed.usd(c["mc"]))
+            ch.set_text(f"{feed.pct(c['change'])} 1h")
+            ctx = ch.get_style_context()
+            ctx.remove_class("down")
+            ctx.remove_class("up")
+            ctx.add_class("up" if c["change"] >= 0 else "down")
+            if c["image"]:
+                coin_pic(c["image"], 52, im)
+
+        def checked(r):
+            if self.modal is not m:
+                return
+            for k in facts.get_children():
+                k.destroy()
+            if not r:
+                pack(facts, lab("Checks are not available right now.", "small", "dim"))
+            else:
+                if not state["c"] and r["name"]:
+                    name.set_text(r["name"])
+                for label, value, level in r["rows"]:
+                    line = Gtk.Box()
+                    line.pack_start(lab(label, "small", "mid"), True, True, 0)
+                    line.pack_end(lab(value, "small", level), False, False, 0)
+                    pack(facts, line)
+            facts.show_all()
+
+        def need(fn):
+            return lambda: state["c"] and fn(state["c"])
+        big = btn("Open on pump.fun", "green", lambda: (self.close(), web(feed.coin_url(ca))))
+        big.set_margin_start(16)
+        big.set_margin_end(16)
+        acts = Gtk.Box(spacing=8, homogeneous=True)
+        for side in ("start", "end", "bottom"):
+            getattr(acts, f"set_margin_{side}")(16)
+        for text, fn in (("Unwatch" if ca in self.watch else "Watch", need(self.toggle_watch)), ("Callout", need(self.callout)),
+                         ("Pin", need(self.pin)), ("Copy", lambda: self.copy(ca))):
+            acts.pack_start(btn(text, "ghost", fn), True, True, 0)
+        pack(box, top, facts, big, acts)
+        fill(c)
+        g = self.geo
+        x, y = g.x + g.width - W - 24, g.y + 84 + 24
+        if quiet:
+            m.set_accept_focus(False)
+            m.show_all()
+            m.move(x, y)
+            over = {"in": False, "left": 14}
+            m.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)
+            m.connect("enter-notify-event", lambda *_: over.update({"in": True}))
+            m.connect("leave-notify-event", lambda _w, e: over.update({"in": e.detail == Gdk.NotifyType.INFERIOR, "left": 5}))
+            def tick():
+                if self.modal is not m:
+                    return False
+                if not over["in"]:
+                    over["left"] -= 1
+                if over["left"] <= 0:
+                    self.close()
+                    return False
+                return True
+            GLib.timeout_add_seconds(1, tick)
+        else:
+            self.reveal(m, x, y)
+        if self.conf["live"]:
+            if not c or "liq" not in c:
+                thread(lambda: feed.prices({ca}).get(ca), lambda r: fill(r and {**r, "image": r["image"] or (state["c"] or {}).get("image", "")}))
+            thread(lambda: feed.checks(ca), checked)
+        else:
+            checked(None)
+
+    def copy(self, ca):
+        self.own = ca
+        self.clip.set_text(ca, -1)
+        self.close()
+
+    # ---- notifications
+    def tell(self, title, body, ca, image=""):
+        def show(pb):
+            n = Notify.Notification.new(title, GLib.markup_escape_text(body), None if pb else "pumpos")
+            if pb:
+                n.set_image_from_pixbuf(pb)
+            n.add_action("default", "Open", lambda *_: self.coin_panel(ca))
+            n.add_action("open", "Open on pump.fun", lambda *_: web(feed.coin_url(ca)))
+            n.set_timeout(9000)
+            self.notes = self.notes[-9:] + [n]   # the buttons stop working if this is collected
+            try:
+                n.show()
+            except GLib.Error:
+                pass
+        if image.startswith("https://"):
+            thread(lambda: GdkPixbuf.Pixbuf.new_from_file_at_scale(pic_file(image), 64, 64, False), show)
+        else:
+            show(None)
+
+    # ---- watchlist
+    def watch_coins(self):
+        return [{**w, **self.now.get(ca, {}), "image": self.now.get(ca, {}).get("image") or w.get("image", "")} for ca, w in reversed(self.watch.items())]
+
+    def toggle_watch(self, c):
+        ca = c["ca"]
+        if ca in self.watch:
+            del self.watch[ca]
+            self.close()
+        else:
+            self.watch[ca] = {k: c.get(k, 0) for k in ("ca", "name", "symbol", "mc", "change", "image")} | {"mark": c["mc"], "goal": 0}
+            self.ask_goal(self.watch[ca])
+        feed.store("watch.json", self.watch)
+        self.tab = "Watchlist"
+        self.fill_card()
+
+    def ask_goal(self, w):
+        m, box = self.window("goal", 380, 10)
+        box.set_spacing(10)
+        for k in (lab(f"Watching {w['symbol']}", "big"),
+                  lab(f"You get an alert each time it moves {MOVE:.0%}. Want one at a market cap too?", "small", "mid")):
+            k.set_line_wrap(True)
+            k.set_max_width_chars(44)
+            k.set_margin_start(16)
+            k.set_margin_end(16)
+            box.pack_start(k, False, False, 0)
+        box.get_children()[0].set_margin_top(16)
+        row = Gtk.Box(spacing=8)
+        row.get_style_context().add_class("in")
+        for side in ("start", "end", "bottom"):
+            getattr(row, f"set_margin_{side}")(16)
+        e = Gtk.Entry(placeholder_text="1M, 250K")
+        def save(*_):
+            goal = feed.parse_mc(e.get_text())
+            if goal and w["ca"] in self.watch:
+                w["goal"] = goal
+                w["up"] = goal > w["mc"]
+                feed.store("watch.json", self.watch)
+            self.close()
+        e.connect("activate", save)
+        row.pack_start(e, True, True, 0)
+        row.pack_end(btn("Done", "green", save), False, False, 0)
+        box.pack_start(row, False, False, 0)
+        self.reveal(m, self.geo.x + self.geo.width - 380 - 24, self.geo.y + 108)
+        e.grab_focus()
+
+    def poll(self):
+        if self.watch and self.conf["live"]:
+            cas = list(self.watch)[-30:]
+            thread(lambda: feed.prices(set(cas)), self.priced)
+        return True
+
+    def priced(self, got):
+        if not got:
+            return
+        self.now.update(got)
+        for ca, c in got.items():
+            w = self.watch.get(ca)
+            if not w or not c["mc"]:
+                continue
+            w["mc"], w["change"] = c["mc"], c["change"]
+            goal = w.get("goal", 0)
+            if goal and ((c["mc"] >= goal) if w.get("up") else (c["mc"] <= goal)):
+                w["goal"], w["mark"] = 0, c["mc"]
+                self.tell(f"{w['symbol']} hit {feed.usd(goal)}", f"Market cap is {feed.usd(c['mc'])} now.", ca, w.get("image", ""))
+            elif not w.get("mark"):
+                w["mark"] = c["mc"]
+            elif abs(c["mc"] / w["mark"] - 1) >= MOVE:
+                move, w["mark"] = (c["mc"] / w["mark"] - 1) * 100, c["mc"]
+                self.tell(f"{w['symbol']} {feed.pct(move)}", f"Market cap is {feed.usd(c['mc'])} now.", ca, w.get("image", ""))
+        feed.store("watch.json", self.watch)
+        if self.tab == "Watchlist":
+            self.fill_card()
+
+    # ---- bonding, live
+    def listen(self):
+        """Runs in its own thread: waits for coins that bond and hands them to the UI."""
+        import websocket
+        wait = 5
+        while True:
+            if not self.conf["live"]:
+                time.sleep(10)
+                continue
+            try:
+                ws = websocket.create_connection(LIVE_WS, timeout=90)
+                ws.send(json.dumps({"method": "subscribeMigration"}))
+                wait = 5
+                while self.conf["live"]:
+                    try:
+                        raw = ws.recv()
+                    except websocket.WebSocketTimeoutException:
+                        ws.ping()
+                        continue
+                    if not raw:
+                        break
+                    ca = str(json.loads(raw).get("mint", ""))
+                    if feed.is_ca(ca):
+                        threading.Thread(target=self.bonded_coin, args=(ca,), daemon=True).start()
+                ws.close()
+            except Exception:
+                pass
+            time.sleep(wait)
+            wait = min(120, wait * 2)
+
+    def bonded_coin(self, ca):
+        c = None
+        for pause in (4, 10, 20, 40):    # the new pool takes a moment to show up
+            time.sleep(pause)
+            try:
+                c = feed.prices({ca}).get(ca)
+            except (OSError, ValueError):
+                c = None
+            if c and c["mc"]:
+                break
+        if c and c["mc"]:
+            GLib.idle_add(lambda: (self.bonded(c), False)[1])
+
+    def bonded(self, c):
+        self.bonds = [c] + [b for b in self.bonds if b["ca"] != c["ca"]][:19]
+        if self.tab == "Bonded":
+            self.fill_card()
+        if self.conf["bonded"] and time.time() - self.last_bond > 30:
+            self.last_bond = time.time()
+            self.tell(f"{c['symbol']} just bonded", f"{c['name']} is at {feed.usd(c['mc'])}.", c["ca"], c["image"])
+
+    # ---- callouts
+    def callout_last(self):
+        ca = self.last_ca[0] if self.last_ca else None
+        if ca:
+            thread(lambda: feed.prices({ca}).get(ca), lambda c: c and self.callout(c))
+        else:
+            self.open_search()
+
+    def callout(self, c):
+        m, box = self.window("callout", 640, 10)
+        box.set_spacing(12)
+        title = lab(f"Callout: {c['symbol']}", "big")
+        pic = Gtk.Image()
+        pic.set_size_request(608, 342)
+        row = Gtk.Box(spacing=8)
+        row.get_style_context().add_class("in")
+        e = Gtk.Entry(placeholder_text="Your line", max_length=100)
+        for w in (title, pic, row):
+            w.set_margin_start(16)
+            w.set_margin_end(16)
+        title.set_margin_top(16)
+        row.set_margin_bottom(16)
+        first = next((x for x in self.calls if x["ca"] == c["ca"]), None)
+        state = {"n": 0, "file": None}
+        def draw():
+            state["n"] += 1
+            n, line = state["n"], e.get_text().strip()
+            def done(f):
+                if f and n == state["n"] and self.modal is m:
+                    state["file"] = f
+                    pic.set_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(f, 608, 342, True))
+            thread(lambda: self.card_picture(c, line, first), done)
+        def typed(*_):
+            state["n"] += 1
+            n = state["n"]
+            GLib.timeout_add(250, lambda: (draw() if n == state["n"] and self.modal is m else None, False)[1])
+        def finish(picture):
+            f, line = state["file"], e.get_text().strip()
+            if not f:
+                return
+            if not first:
+                self.calls.append({"ca": c["ca"], "symbol": c["symbol"], "name": c["name"], "mc": c["mc"], "time": int(time.time()), "line": line})
+                feed.store("calls.json", self.calls)
+            if picture:
+                subprocess.Popen(["xclip", "-selection", "clipboard", "-t", "image/png", "-i", f], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            else:
+                self.own = c["ca"]
+                self.clip.set_text(line or c["symbol"], -1)
+            web(feed.coin_url(c["ca"]))
+            self.tell("Callout ready", "The card is copied. Paste it on the coin page." if picture else "Your line is copied. Paste it on the coin page.", c["ca"], c["image"])
+            self.close()
+        e.connect("changed", typed)
+        e.connect("activate", lambda *_: finish(True))
+        row.pack_start(e, True, True, 0)
+        row.pack_end(btn("Copy card and open", "green", lambda: finish(True)), False, False, 0)
+        row.pack_end(btn("Copy line", "ghost", lambda: finish(False)), False, False, 0)
+        pack(box, title, pic, row)
+        self.reveal(m, self.geo.x + (self.geo.width - 640) / 2, self.geo.y + 120)
+        e.grab_focus()
+        draw()
+
+    @staticmethod
+    def card_picture(c, line, first):
+        """Draw the 1200x675 callout card. Every number on it is live or from the saved first call."""
+        from PIL import Image, ImageDraw, ImageFont
+        Image.MAX_IMAGE_PIXELS = 40_000_000
+        def font(size, weight="Medium", text=""):
+            cjk = any(ord(ch) > 0x2E7F for ch in text)
+            return ImageFont.truetype("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc" if cjk else f"/usr/share/fonts/truetype/geist/Geist-{weight}.ttf", size)
+        im = Image.new("RGB", (1200, 675), "#0e0f11")
+        d = ImageDraw.Draw(im)
+        for x in range(20, 1200, 24):
+            for y in range(20, 675, 24):
+                d.point((x, y), fill="#26282c")
+        d.rounded_rectangle([40, 40, 1160, 635], 32, fill="#16181b", outline="#2e3137", width=2)
+        try:
+            art = Image.open(pic_file(c["image"])).convert("RGB").resize((220, 220))
+        except Exception:
+            art = Image.open("/usr/share/pumpos/pill.png").convert("RGBA").resize((220, 220))
+            base = Image.new("RGB", (220, 220), "#1e2024")
+            base.paste(art, (0, 0), art)
+            art = base
+        mask = Image.new("L", (880, 880), 0)
+        ImageDraw.Draw(mask).rounded_rectangle([0, 0, 879, 879], 180, fill=255)
+        im.paste(art, (84, 84), mask.resize((220, 220)))
+        name = c["name"] or c["symbol"]
+        size = 64
+        while size > 30 and d.textlength(name, font=font(size, "Bold", name)) > 790:
+            size -= 3
+        d.text((340, 128), name, font=font(size, "Bold", name), fill="#ffffff", anchor="lm")
+        d.text((340, 190), c["symbol"], font=font(32, "Medium", c["symbol"]), fill="#9196a1", anchor="lm")
+        mult = c["mc"] / first["mc"] if first and first["mc"] else 0
+        if mult:
+            d.text((340, 262), f"{mult:.1f}x", font=font(66, "Bold"), fill="#66ff99" if mult >= 1 else "#ff6680", anchor="lm")
+            d.text((352 + d.textlength(f"{mult:.1f}x", font=font(66, "Bold")), 268), f"since the call at {feed.usd(first['mc'])}", font=font(28), fill="#9196a1", anchor="lm")
+        else:
+            d.text((340, 262), feed.usd(c["mc"]), font=font(66, "Bold"), fill="#66ff99", anchor="lm")
+            d.text((356 + d.textlength(feed.usd(c["mc"]), font=font(66, "Bold")), 268), f"{feed.pct(c['change'])} 1h", font=font(28), fill="#66ff99" if c["change"] >= 0 else "#ff6680", anchor="lm")
+        words, rows, cur, f = (line or "").split(), [], "", font(46, "SemiBold", line or "")
+        for w in words:
+            if cur and d.textlength(f"{cur} {w}", font=f) > 1030:
+                rows.append(cur)
+                cur = w
+            else:
+                cur = f"{cur} {w}".strip()
+        if mult and not line:
+            d.text((84, 400), f"{feed.usd(first['mc'])} \u2192 {feed.usd(c['mc'])}", font=font(84, "Bold"), fill="#ebebeb", anchor="lm")
+        for i, t in enumerate((rows + [cur])[:3]):
+            d.text((84, 378 + i * 60), t, font=f, fill="#ebebeb", anchor="lm")
+        d.text((84, 592), c["ca"], font=ImageFont.truetype("/usr/share/fonts/truetype/geist/GeistMono-Regular.ttf", 21), fill="#757c8a", anchor="lm")
+        logo = Image.open("/usr/share/pumpos/pill.png").convert("RGBA").resize((38, 38))
+        im.paste(logo, (972, 572), logo)
+        d.text((1018, 592), "PumpOS", font=font(26, "SemiBold"), fill="#ebebeb", anchor="lm")
+        out = os.path.expanduser("~/Pictures/Callouts")
+        os.makedirs(out, exist_ok=True)
+        f = os.path.join(out, f"{c['ca'][:8]}-{time.strftime('%Y%m%d-%H%M')}.png")
+        im.save(f)
+        return f
+
+    def open_calls(self):
+        run("xfce4-terminal", "--hold", "--title", "My calls", "-x", "pump", "calls")
+
+    # ---- a coin as an app
+    def pin(self, c):
+        ca = c["ca"]
+        def work():
+            icons = os.path.expanduser("~/.local/share/pumpos/coins")
+            os.makedirs(icons, exist_ok=True)
+            art = os.path.join(icons, f"{ca}.png")
+            try:
+                from PIL import Image, ImageDraw
+                Image.MAX_IMAGE_PIXELS = 40_000_000
+                pic = Image.open(pic_file(c["image"])).convert("RGB").resize((256, 256))
+                mask = Image.new("L", (1024, 1024), 0)
+                ImageDraw.Draw(mask).rounded_rectangle([0, 0, 1023, 1023], 220, fill=255)
+                tile = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+                tile.paste(pic, (0, 0), mask.resize((256, 256)))
+                ImageDraw.Draw(tile).ellipse([164, 164, 252, 252], fill="#0e0f11")
+                pill = Image.open("/usr/share/pumpos/pill.png").convert("RGBA").resize((68, 68))
+                tile.alpha_composite(pill, (174, 174))
+                tile.save(art)
+            except Exception:
+                art = "pumpos"
+            name = (c["symbol"] or ca[:6]).replace("\\", "").replace("%", "")
+            body = (f"[Desktop Entry]\nType=Application\nName={name}\nComment=Open this coin on pump.fun\n"
+                    f"Exec=firefox-esr --new-tab {feed.coin_url(ca)}\nIcon={art}\nCategories=Network;\n")
+            desk = subprocess.run(["xdg-user-dir", "DESKTOP"], capture_output=True, text=True).stdout.strip() or os.path.expanduser("~/Desktop")
+            for folder in (os.path.expanduser("~/.local/share/applications"), desk):
+                os.makedirs(folder, exist_ok=True)
+                f = os.path.join(folder, f"coin-{ca}.desktop")
+                with open(f, "w", encoding="utf-8") as h:
+                    h.write(body)
+                os.chmod(f, 0o755)
+            subprocess.run(["gio", "set", "-t", "string", f, "metadata::xfce-exe-checksum", hashlib.sha256(body.encode()).hexdigest()])
+            return True
+        thread(work, lambda ok: ok and self.tell(f"{c['symbol']} is an app now", "It is on your desktop and in Apps.", ca, c["image"]))
+        self.close()

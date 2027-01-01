@@ -1,0 +1,38 @@
+#!/bin/sh
+# Runs at login: first-login settings, the start sound, then the shell.
+# Delete ~/.config/pumpos/sound to silence the start sound.
+conf="$HOME/.config/pumpos"
+mkdir -p "$conf"
+if [ ! -e "$conf/setup-1" ]; then
+  key() { xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/$1" -n -t string -s "$2"; }
+  key Super_L "pump-shell --search"
+  key '<Super>a' "pump-shell --apps"
+  key '<Super>c' "pump-shell --callout"
+  key '<Super>e' thunar
+  key '<Super>t' xfce4-terminal
+  key Print xfce4-screenshooter
+  for s in $(xrandr | awk '/ connected/{print $1}'); do
+    xfconf-query -c xfce4-desktop -p "/backdrop/screen0/monitor$s/workspace0/last-image" -n -t string -s /usr/share/backgrounds/pumpos/bonding.png
+    xfconf-query -c xfce4-desktop -p "/backdrop/screen0/monitor$s/workspace0/image-style" -n -t int -s 5
+  done
+  for f in "$HOME"/Desktop/*.desktop; do
+    [ -e "$f" ] || continue
+    chmod +x "$f"
+    gio set -t string "$f" metadata::xfce-exe-checksum "$(sha256sum "$f" | cut -d' ' -f1)"
+  done
+  if [ -d /run/live/medium ]; then
+    d="$HOME/Desktop/install.desktop"
+    cp /usr/share/applications/pumpos-install.desktop "$d" && chmod +x "$d"
+    gio set -t string "$d" metadata::xfce-exe-checksum "$(sha256sum "$d" | cut -d' ' -f1)"
+  fi
+  touch "$conf/setup-1"
+fi
+[ -e "$conf/sound" ] && (sleep 2; paplay --volume=32000 /usr/share/sounds/pumpos/start.wav) >/dev/null 2>&1 &
+fails=0
+while [ "$fails" -lt 3 ]; do
+  start=$(date +%s)
+  pump-shell && break
+  # restart after a crash, but give up if it keeps dying at once
+  if [ $(( $(date +%s) - start )) -lt 5 ]; then fails=$((fails + 1)); else fails=0; fi
+  sleep 1
+done

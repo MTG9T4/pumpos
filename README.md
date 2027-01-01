@@ -1,0 +1,114 @@
+# PumpOS
+
+A desktop operating system for people who live on pump.fun. You boot it from a USB stick, try it, and install it if you like it.
+
+![The PumpOS desktop](docs/desktop.png)
+
+PumpOS is a fan project. It is not made, endorsed or reviewed by pump.fun. All artwork here was drawn for this project.
+
+## What it does that a normal desktop doesn't
+
+**Copy a CA in any app.** Telegram, Discord, X, a text file. The coin opens in the corner with its market cap and its checks: can the dev mint more, can they freeze wallets, what the top 10 wallets hold, what the dev holds, how many other coins they made.
+
+![A copied contract address opens the coin](docs/copied-ca.png)
+
+**Bonding alerts.** A notification when a coin bonds, with a button that opens it. The last ones stay in the Bonded tab on the desktop.
+
+**A watchlist that talks.** Press Watch on any coin. You get a notification each time it moves 25%, and one more at a market cap you choose.
+
+**Callout cards.** Press Super+C after copying a CA. Type your line, and PumpOS draws a card with the live numbers and copies it, ready to paste on the coin page. It saves the market cap of your first call, so the next card shows how many x it did. `pump calls` lists them all, good and bad.
+
+![A callout card](docs/callout.png)
+
+**Coins as apps.** Press Pin and the coin gets its own icon on the desktop and in the app grid.
+
+**Coin art from the right-click menu.** Any picture becomes a 1000x1000 coin image or a 1500x500 banner.
+
+**One search box.** Press Super. Type an app, a ticker or a CA.
+
+The top bar is pump.fun's own menu, with live coins under it. Firefox opens on pump.fun, and so does every new tab.
+
+## In the terminal
+
+```
+pump trending        pump.fun coins people are trading this hour
+pump coin <CA>       price, market cap and safety checks
+pump calls           your callouts and how each one did
+pump get <app>       install software
+pump dump <app>      remove software
+```
+
+## Keys
+
+| Key | Opens |
+|---|---|
+| Super (the Windows key) | Search |
+| Super+A | Apps |
+| Super+C | Callout card for the last CA you copied |
+| Super+T | Terminal |
+| Super+E | Files |
+
+## Try it
+
+1. Download the ISO from [Releases](../../releases) and compare its SHA-256 with `SHA256SUMS`.
+2. Write it to a USB stick of 4 GB or more with [balenaEtcher](https://etcher.balena.io) or [Rufus](https://rufus.ie). This erases the stick.
+3. Restart the computer from the stick. Nothing on your disk changes until you run **Install PumpOS**.
+
+It needs a 64-bit Intel or AMD processor and 4 GB of memory. 8 GB is better if you keep many tabs open. Secure Boot can stay on. It doesn't run on Apple Silicon Macs or phones. The live user is `degen` and its password is `live`.
+
+In a virtual machine, give it 4 GB of memory and 2 processors.
+
+## Your wallet
+
+PumpOS has no wallet and never asks for a seed phrase or a private key. If a window in PumpOS asks for one, it is fake. Install your wallet extension yourself, from its official page.
+
+For real trading, install PumpOS and tick **Encrypt system**. The live stick forgets everything when you turn it off, and its password is public.
+
+The firewall is on and lets nothing in. Debian's security updates install themselves.
+
+## What leaves your computer
+
+There is no account and no tracking. The shell calls these public services:
+
+| Service | What it gets | When |
+|---|---|---|
+| GeckoTerminal | nothing about you | every minute, for the ticker |
+| DexScreener | a coin address or your search word | when you copy, search or watch a coin |
+| RugCheck | a coin address | when a coin opens |
+| PumpPortal | nothing about you | stays connected, for bonding alerts |
+
+Like any website, they see your IP address. PumpOS reads copied text on your computer and sends it only when it holds exactly one Solana address. A wallet address you copy looks the same as a coin address, so it is looked up too. Private keys are longer and never match. You can turn all of this off in the **More** menu.
+
+The checks are facts about a coin, not advice. A coin can pass them all and still go to zero.
+
+## Build it yourself
+
+On Debian 13, as root:
+
+```
+./build.sh
+```
+
+Anywhere with Docker:
+
+```
+docker run --rm --privileged -v "$PWD":/src -w /src debian:trixie ./build.sh /src/work
+```
+
+The ISO lands in `work/out`. `FAST=1` builds sooner and makes a bigger file.
+
+| Path | What |
+|---|---|
+| `config/includes/usr/bin/pump-shell` | top bar, ticker, search, app grid, coin card |
+| `config/includes/usr/lib/pumpos/trader.py` | copied CAs, watchlist, bonding, callouts, pins |
+| `config/includes/usr/lib/pumpos/pumpfeed.py` | coin data |
+| `assets/generate.py` | draws every picture |
+| `config/hooks` | turns Debian into PumpOS |
+
+## Under it
+
+[Debian 13](https://www.debian.org), with its kernel, drivers and security updates unchanged. The desktop is Xfce with our own shell on top. The theme starts from [adw-gtk3](https://github.com/lassekongo83/adw-gtk3). The font is [Geist](https://github.com/vercel/geist-font).
+
+## License
+
+The code in this repository is [MIT](LICENSE). The ISO also contains unmodified Debian packages, and each keeps its own license (see `/usr/share/doc` in the system). Their source code is at [deb.debian.org](https://deb.debian.org/debian) and [snapshot.debian.org](https://snapshot.debian.org). pump.fun, Debian and Firefox are trademarks of their owners.

@@ -1,0 +1,22 @@
+{
+  "policies": {
+    "Homepage": { "URL": "https://pump.fun", "StartPage": "homepage" },
+    "OverrideFirstRunPage": "",
+    "OverridePostUpdatePage": "",
+    "DisableTelemetry": true,
+    "DisableFirefoxStudies": true,
+    "DontCheckDefaultBrowser": true,
+    "NoDefaultBookmarks": true,
+    "DisplayBookmarksToolbar": "always",
+    "UserMessaging": { "ExtensionRecommendations": false, "FeatureRecommendations": false, "SkipOnboarding": true, "MoreFromMozilla": false },
+    "FirefoxHome": { "SponsoredTopSites": false, "SponsoredPocket": false, "Pocket": false },
+    "Bookmarks": [
+      { "Title": "Coins", "URL": "https://pump.fun/explore", "Placement": "toolbar" },
+      { "Title": "Perps", "URL": "https://pump.fun/perps", "Placement": "toolbar" },
+      { "Title": "Predict", "URL": "https://pump.fun/predict", "Placement": "toolbar" },
+      { "Title": "Packs", "URL": "https://pump.fun/packs", "Placement": "toolbar" },
+      { "Title": "Leaderboard", "URL": "https://pump.fun/leaderboard", "Placement": "toolbar" },
+      { "Title": "Create", "URL": "https://pump.fun/create", "Placement": "toolbar" }
+    ]
+  }
+}
