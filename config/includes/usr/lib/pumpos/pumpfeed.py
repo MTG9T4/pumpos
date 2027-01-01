@@ -456,12 +456,22 @@ def vamps(symbol):
     return sorted(best.values(), key=lambda o: -o["day"])
 
 
+_charts = {}
+
+
 def chart(pair):
     """Closing prices for the last hour, one a minute, oldest first."""
     if not is_ca(pair or ""):
         return []
+    at, pts = _charts.get(pair, (-1e9, []))
+    if live() and 0 <= time.monotonic() - at < 60:    # looking at a coin again within a minute is not worth a request
+        return pts
     rows = json.loads(get(f"{GECKO}/pools/{pair}/ohlcv/minute?aggregate=1&limit=60"))["data"]["attributes"]["ohlcv_list"]
-    return [num(r[4]) for r in sorted(rows) if len(r) > 4 and num(r[4]) > 0]
+    pts = [num(r[4]) for r in sorted(rows) if len(r) > 4 and num(r[4]) > 0]
+    if len(_charts) > 60:
+        _charts.clear()
+    _charts[pair] = (time.monotonic(), pts)
+    return pts
 
 
 RPC = "https://api.mainnet-beta.solana.com"

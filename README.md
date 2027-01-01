@@ -52,7 +52,7 @@ Copy a CA in Telegram, Discord, X or a text file. Can the dev mint more? Can the
 
 Keep the panel open. You get a new quote every 10 seconds, with the price, pool or curve, and buys and sells in the last five minutes. Those are trades. One wallet can make plenty. The checks run again every 45 seconds. If the dev went from 8% to 1%, both numbers stay up while the panel is open.
 
-The times say when the answers came in. The sites can be behind. After 25 seconds without a quote the panel says Unknown. A failed check does too. The chart and the vamp check are from when you opened it. The curve is an estimate for SOL pairs.
+The times say when the answers came in. The sites can be behind. After 25 seconds without a quote the panel says Unknown. A failed check does too. The chart and the vamp check are from when you opened it. The chart site refuses after a few quick coins, so a chart can turn up a little later. The curve is an estimate for SOL pairs.
 
 Someone sends a cheaper copy of a running coin? Caught.
 

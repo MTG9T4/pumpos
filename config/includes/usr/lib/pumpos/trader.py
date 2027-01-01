@@ -272,8 +272,12 @@ class Trader:
                 return
             state["deep"] = True
             state["pool"] = c["pair"]
-            def drawn(pts):
-                if pts and len(pts) > 4 and self.modal is m and state["c"].get("pair") == c["pair"]:
+            def drawn(pts, left):
+                if self.modal is not m or state["c"].get("pair") != c["pair"]:
+                    return
+                if pts is None and left:    # the chart site refuses after two or three quick ones. Ask again while the panel is open
+                    GLib.timeout_add_seconds(12, lambda: (ask_chart(left - 1), False)[1])
+                elif pts and len(pts) > 4:
                     state["chart"] = time.monotonic()
                     line.pack_start(spark(pts, W - 38, 44), True, True, 0)
                     line.set_no_show_all(False)
@@ -286,7 +290,10 @@ class Trader:
                     fact("Might be a vamp", f"Busier one at {feed.cap(top)} \u2192", "warn", lambda: self.coin_panel(top["ca"], top))
                 elif n:
                     fact("Same ticker at open", f"{n} found", "mid")
-            thread(lambda: feed.chart(c["pair"]), drawn)
+            def ask_chart(left=5):
+                if self.modal is m and self.conf["live"] and feed.live():
+                    thread(lambda: feed.chart(c["pair"]), lambda pts: drawn(pts, left))
+            ask_chart()
             thread(lambda: feed.twins(c), same)
 
         def update_age():

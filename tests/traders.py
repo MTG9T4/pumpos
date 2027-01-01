@@ -140,6 +140,36 @@ class Workflows(unittest.TestCase):
                      "mc": 30000 * price, "image": "", "change": 0, "at": self.clock, "pair": CA,
                      "sol": 480 * price, "dex": "pumpswap", "liq_known": True}, **more)
 
+    def test_chart_asks_again_after_a_refusal_and_stops_when_closed(self):
+        d = self.d
+        d.coin_panel(CA, self.coin())
+        before = len(self.jobs)
+        refused = self.jobs[0][1]    # the chart is the first job
+        refused(None)
+        again = [fn for n, fn in self.timers if n == 12]
+        self.assertEqual(len(again), 1)
+        again[0]()
+        self.assertEqual(len(self.jobs), before + 1)
+        self.jobs[-1][1]([1, 2, 3])    # too few points for a chart is an answer, not a refusal
+        self.assertEqual(len([1 for n, _ in self.timers if n == 12]), 1)
+        refused(None)
+        d.close()
+        [fn for n, fn in self.timers if n == 12][-1]()
+        self.assertEqual(len(self.jobs), before + 1)
+
+    def test_chart_is_reused_for_a_minute(self):
+        rows = {"data": {"attributes": {"ohlcv_list": [[i, 1, 1, 1, i + 1, 1] for i in range(6)]}}}
+        with patch.object(f, "get", return_value=json.dumps(rows).encode()) as get:
+            f._charts.clear()
+            self.assertEqual(f.chart(CA), [1, 2, 3, 4, 5, 6])
+            self.clock += 30
+            f.chart(CA)
+            self.assertEqual(get.call_count, 1)
+            self.clock += 31
+            f.chart(CA)
+            self.assertEqual(get.call_count, 2)
+        f._charts.clear()
+
     def test_flow_zero_unknown_and_bad_numbers(self):
         for n in (None, "0", False, -1, 2.5):
             c = f._pair({"txns": {"m5": {"buys": 0, "sells": n}}, "priceUsd": "NaN",
