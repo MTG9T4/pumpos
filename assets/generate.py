@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws every PumpOS picture: logo, wallpapers, boot splash, boot menu, window
+"""Draws every PumpOS picture: logo, pill, wallpapers, boot splash, boot menu, window
 buttons, app icons and installer art. Usage: generate.py <root> <grubdir> <fontdir>"""
 import math, os, random, subprocess, sys, wave, array
 from concurrent.futures import ThreadPoolExecutor
@@ -149,7 +149,7 @@ def curve():
             f'<polyline points="{line}" fill="none" stroke="{GREEN}" stroke-width="7" stroke-linecap="round" opacity=".9"/>')
 
 svg("usr/share/backgrounds/pumpos/bonding",
-    dots() + '<circle cx="1620" cy="1020" r="1250" fill="url(#gl)"/>' + curve() + mark(1620 - 640, 1040 - 660, 1280, "w", True), W, H, W)
+    dots() + '<circle cx="1620" cy="1020" r="1250" fill="url(#gl)"/>' + curve() + pill(1620, 1040, 1020, 440, 45, "w"), W, H, W)
 
 random.seed(7)
 def candles():
