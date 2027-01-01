@@ -311,7 +311,7 @@ def checks(ca):
     wallets, whole = {}, True    # one wallet can hold a coin in several accounts
     for h in j.get("topHolders") or []:
         if h.get("owner") not in pools and h.get("address") not in pools:
-            who = h.get("owner") or h.get("address")
+            who = h.get("owner")    # without it, one wallet with many accounts would look like many holders
             whole = whole and bool(who) and real(h.get("pct")) and 0 <= h["pct"] <= 100
             wallets[who] = wallets.get(who, 0) + num(h.get("pct"))
     if wallets and whole:

@@ -72,7 +72,10 @@ class Trader:
             # replace a newer copy, or close a window the user is typing in.
             if c and mine == self.clips and self.conf["clip"] and self.conf["live"] and not (self.modal and self.modal.kind in ("wallet", "goal", "callout", "search")):
                 self.coin_panel(ca, c, quiet=True)
-        thread(lambda: feed.prices({ca}).get(ca), got)
+        def look():
+            # asked again right before it leaves: the switch may have been flipped since
+            return feed.prices({ca}).get(ca) if mine == self.clips and self.conf["clip"] and self.conf["live"] else None
+        thread(look, got)
 
     def coin_panel(self, ca, c=None, quiet=False):
         """The coin, its checks, and what you can do with it. quiet: don't take the keyboard."""
@@ -252,6 +255,10 @@ class Trader:
             thread(lambda: GdkPixbuf.Pixbuf.new_from_file_at_scale(pic_file(image), 64, 64, False), show)
         else:
             show(None)
+
+    def bonded_coins(self):
+        """These keep the number from the moment they bonded, so they say so."""
+        return [{**b, "note": "when it bonded"} for b in self.bonds]
 
     # ---- watchlist
     def watch_coins(self):
@@ -578,13 +585,17 @@ class Trader:
     def callout(self, c):
         """Only from a price that is current: the card says it is live, and the first call is your record."""
         if feed.stale(c):
+            before = self.modal
             def fresh(r):
+                if self.modal not in (before, None):
+                    return    # another window is open by now
                 if r and r["mc"]:
                     self.callout({**r, "image": r["image"] or c.get("image", "")})
                 else:
                     self.tell("No live price right now", "A callout needs one. Check Live prices under More, or try again.", c["ca"])
             thread(lambda: feed.prices({c["ca"]}).get(c["ca"]), fresh)
             return
+        c = dict(c)
         m, box = self.window("callout", 640, 10)
         box.set_spacing(12)
         title = lab(f"Callout: {c['symbol']}", "big")
@@ -629,6 +640,21 @@ class Trader:
             n = state["n"]
             GLib.timeout_add(250, lambda: (draw() if n == state["n"] and self.modal is m else None, False)[1])
         def finish(picture):
+            if feed.stale(c):    # the window was open for a while: get the price again and redraw first
+                if not state.get("asking"):
+                    state["asking"] = True
+                    def fresh(r):
+                        state["asking"] = False
+                        if self.modal is not m:
+                            return
+                        if not r or not r["mc"]:
+                            title.set_text("No live price right now. Try again in a moment.")
+                            return
+                        c.update({**r, "image": r["image"] or c.get("image", "")})
+                        draw()
+                        finish(picture)
+                    thread(lambda: feed.prices({c["ca"]}).get(c["ca"]), fresh)
+                return
             f, line = state["file"], e.get_text().strip()
             if picture and not f:
                 state["then"] = "picture"    # finish as soon as the new card is drawn

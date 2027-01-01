@@ -74,7 +74,7 @@ r = levels(full)
 check("a full report is read right", r["Mint more coins"][0] == "No" and r["Freeze wallets"][1] == "down" and r["Dev wallet"][0] == "5.0%" and r["Top 10 wallets"][0] == "11.0%")
 r = levels({**full, "topHolders": [{"owner": "a"}, {"owner": DEV}], "creatorBalance": None, "mintAuthority": ""})
 check("gaps in the holder list show Unknown", {r[k][0] for k in ("Top 10 wallets", "Dev wallet", "Mint more coins")} == {"Unknown"})
-for name, h in (("no owner", {"pct": 1}), ("a negative share", {"owner": "a", "pct": -2}), ("more than everything", {"owner": "a", "pct": 101})):
+for name, h in (("no owner", {"pct": 1}), ("only an account, no wallet", {"address": "x", "pct": 1.9}), ("a negative share", {"owner": "a", "pct": -2}), ("more than everything", {"owner": "a", "pct": 101})):
     check(f"holder list with {name} shows Unknown", levels({**full, "topHolders": [h]})["Top 10 wallets"][0] == "Unknown")
 try:
     levels({"error": "invalid token mint"})
@@ -195,6 +195,13 @@ s.conf["clip"], s.last_ca, looked = False, None, []
 trader.thread = lambda work, done: looked.append(1)
 trader.Trader.seen(s, CA, 1)
 check("no lookup once sniffing is off", not looked)
+s.conf["clip"], s.clips, jobs, out = True, 1, [], []
+trader.thread = lambda work, done: jobs.append(work)
+trader.feed.prices = lambda cas: out.append(1) or {}
+trader.Trader.seen(s, CA, 1)
+s.conf["clip"] = False
+jobs[0]()
+check("a lookup still waiting is dropped when sniffing goes off", not out)
 trader.thread = keep_thread
 
 # the alarm uses the time a price arrived

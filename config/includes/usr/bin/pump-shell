@@ -347,7 +347,7 @@ class Shell(Trader, Gtk.Application):
         for k in self.rows.get_children():
             k.destroy()
         coins, hint = {"Runners": (self.coins[:6], "Waiting on internet, ser"),
-                       "Bonded": (self.bonds[:6], "Nothing yet. Coins land here right after they bond."),
+                       "Bonded": (self.bonded_coins()[:6], "Nothing yet. Coins land here right after they bond."),
                        "Fresh": (self.hot, "Sniffing every launch. The ones getting aped show up here in a few minutes."),
                        "Watch": (self.watch_coins()[:8], "Copy any CA and hit Watch. Don't fumble it."),
                        "Bags": ((self.bag or {}).get("coins", [])[:8], self.bag_state or ("No bags worth $1 or more. Pain." if self.bag else "See your bags live, with an alarm if one gets jeeted or rugged."))}[self.tab]
@@ -440,6 +440,7 @@ class Shell(Trader, Gtk.Application):
 
     def flip(self, key):
         self.conf[key] = not self.conf[key]
+        self.clips += 1    # a lookup still waiting is void
         if key == "live":
             feed.ONLINE = self.conf["live"]    # first of all, so nothing leaves from here on
             if not self.conf["live"] and self.ws:
@@ -608,7 +609,7 @@ class Shell(Trader, Gtk.Application):
                 return
             # typing stays on this computer: apps, and coins that are already loaded
             ql = q.lower()
-            near = [c for c in {c["ca"]: c for c in self.coins + self.hot + self.bonds}.values() if self.conf["live"] and (ql in c["symbol"].lower() or ql in c["name"].lower())]
+            near = [c for c in {c["ca"]: c for c in self.bonded_coins() + self.hot + self.coins}.values() if self.conf["live"] and (ql in c["symbol"].lower() or ql in c["name"].lower())]
             draw(q, near[:4], None, feed.searchable(q) and not feed.is_ca(q) and self.conf["live"])
         def ask(q):
             """Only an explicit Enter or click sends the words to the coin search."""

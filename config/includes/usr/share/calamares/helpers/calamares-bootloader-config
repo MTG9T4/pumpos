@@ -12,11 +12,11 @@ keep() {
   cp -r "$efi/debian" "$copy" && diff -rq "$efi/debian" "$copy" ||
     { echo "can't back up the boot files of the system that is already here (is the EFI partition full?)"; exit 1; }
 }
-# EFI/BOOT is where a computer looks when it has forgotten its boot list. If another system has a loader
-# there, it stays. If the place is empty, the signed one goes in, which Secure Boot accepts.
+# EFI/BOOT is where a computer looks when it has forgotten its boot list. If another system has files
+# there, they stay. If the place is empty, the signed one goes in, which Secure Boot accepts.
 spare() {
   local boot="$CHROOT/boot/efi/EFI/BOOT"
-  [ ! -e "$boot/BOOTX64.EFI" ] || return 0
+  [ -z "$(ls -A "$boot" 2>/dev/null)" ] || return 0
   mkdir -p "$boot"
   cp "$CHROOT/usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed" "$boot/grubx64.efi"
   cp "$CHROOT/usr/lib/shim/mmx64.efi.signed" "$boot/mmx64.efi"
