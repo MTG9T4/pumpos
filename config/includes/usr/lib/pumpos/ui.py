@@ -153,7 +153,7 @@ def coin_pic(url, px, im):
     if key in _pics:
         im.set_from_pixbuf(_pics[key])
         return
-    im.set_from_icon_name("pumpos", Gtk.IconSize.BUTTON)
+    im.set_from_icon_name("pumpos-coin", Gtk.IconSize.BUTTON)
     im.set_pixel_size(px)
     if not url.startswith("https://"):
         return

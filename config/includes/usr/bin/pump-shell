@@ -581,8 +581,8 @@ class Shell(Trader, Gtk.Application):
                     add(coin_row(c), lambda c=c: self.coin_panel(c["ca"], c))
             if ca:
                 head("Contract")
-                add(simple(icon("pumpos", 32), "DYOR on this coin", q), lambda: self.coin_panel(q))
-                add(simple(icon("pumpos", 32), "Ape page on pump.fun", q), lambda: web(feed.coin_url(q)))
+                add(simple(icon("pumpos-coin", 32), "DYOR on this coin", q), lambda: self.coin_panel(q))
+                add(simple(icon("pumpos-coin", 32), "Ape page on pump.fun", q), lambda: web(feed.coin_url(q)))
             if offer:
                 head("All of pump.fun")
                 add(simple(icon("system-search-symbolic", 32), f"Search coins for {q}", "Press Enter. Only then your words go to DexScreener"), lambda: ask(q), True)

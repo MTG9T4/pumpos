@@ -701,7 +701,7 @@ class Trader:
         try:
             art = Image.open(pic_file(c["image"])).convert("RGB").resize((220, 220))
         except Exception:
-            art = Image.open("/usr/share/pumpos/pill.png").convert("RGBA").resize((220, 220))
+            art = Image.open("/usr/share/pumpos/capsule.png").convert("RGBA").resize((220, 220))
             base = Image.new("RGB", (220, 220), "#1e2024")
             base.paste(art, (0, 0), art)
             art = base
@@ -733,8 +733,8 @@ class Trader:
         for i, t in enumerate((rows + [cur])[:3]):
             d.text((84, 378 + i * 60), t, font=face, fill="#ebebeb", anchor="lm")
         d.text((84, 592), c["ca"], font=ImageFont.truetype("/usr/share/fonts/truetype/geist/GeistMono-Regular.ttf", 21), fill="#757c8a", anchor="lm")
-        logo = Image.open("/usr/share/pumpos/pill.png").convert("RGBA").resize((38, 38))
-        im.paste(logo, (972, 572), logo)
+        logo = Image.open("/usr/share/pumpos/logo.png").convert("RGBA").resize((44, 44), Image.LANCZOS)
+        im.paste(logo, (966, 570), logo)
         d.text((1018, 592), "PumpOS", font=font(26, "SemiBold"), fill="#ebebeb", anchor="lm")
         im.save(f)
         return f
@@ -758,11 +758,11 @@ class Trader:
                 tile = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
                 tile.paste(pic, (0, 0), mask.resize((256, 256)))
                 ImageDraw.Draw(tile).ellipse([164, 164, 252, 252], fill="#0e0f11")
-                pill = Image.open("/usr/share/pumpos/pill.png").convert("RGBA").resize((68, 68))
+                pill = Image.open("/usr/share/pumpos/capsule.png").convert("RGBA").resize((68, 68))
                 tile.alpha_composite(pill, (174, 174))
                 tile.save(art)
             except Exception:
-                art = "pumpos"
+                art = "pumpos-coin"
             name = (c["symbol"] or ca[:6]).replace("\\", "").replace("%", "")
             body = (f"[Desktop Entry]\nType=Application\nName={name}\nComment=Open this coin on pump.fun\n"
                     f"Exec=firefox-esr --new-tab {feed.coin_url(ca)}\nIcon={art}\nCategories=Network;\n")

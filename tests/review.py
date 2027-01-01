@@ -265,7 +265,7 @@ for i in range(3):
 check("three bonds at once come ten seconds apart", waits[0] == 1 and 9900 < waits[1] < 10001 and 19900 < waits[2] < 20001)
 
 # a callout card is really drawn, with and without a line, for a first and a later call
-if os.path.exists("/usr/share/fonts/truetype/geist/Geist-Bold.ttf") and os.path.exists("/usr/share/pumpos/pill.png"):
+if os.path.exists("/usr/share/fonts/truetype/geist/Geist-Bold.ttf") and os.path.exists("/usr/share/pumpos/capsule.png"):
     from PIL import Image
     trader.time = real
     out = os.path.join(os.environ["HOME"], "card.png")

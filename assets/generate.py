@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws every PumpOS picture: pill, wallpapers, boot splash, boot menu, window
+"""Draws every PumpOS picture: logo, wallpapers, boot splash, boot menu, window
 buttons, app icons and installer art. Usage: generate.py <root> <grubdir> <fontdir>"""
 import math, os, random, subprocess, sys, wave, array
 from concurrent.futures import ThreadPoolExecutor
@@ -49,14 +49,32 @@ def pill(cx, cy, length, width, angle=45, uid="p", shadow=True):
 <rect x="{-r * .66}" y="{-L + r * .7}" width="{r * .26}" height="{L - r * .95}" rx="{r * .13}" fill="#fff" opacity=".95"/>
 <rect x="{-r * .66}" y="{r * .2}" width="{r * .26}" height="{L - r * 1.05}" rx="{r * .13}" fill="#eafff1" opacity=".75"/></g>'''
 
-# ---------- logo
-LOGO = pill(128, 128, 236, 104, 45, "l", False)
-svg("usr/share/pumpos/pill", LOGO, 256, 256, 512, True)
-for s in (16, 24, 32, 48, 64, 128, 256):
-    svg(f"usr/share/icons/hicolor/{s}x{s}/apps/pumpos", LOGO, 256, 256, s)
-svg("usr/share/icons/hicolor/scalable/apps/pumpos", LOGO, 256, 256, None, True)
+def mark(x, y, size, uid="m", solid=False):
+    """The PumpOS logo: a power button whose bar is a capsule. In a square of `size`, from its top left corner.
+    solid gives it light and shadow, for the big pictures."""
+    k, r, w, gap = size / 100, 31, 11.5, math.radians(33)
+    dx, dy = r * math.sin(gap), r * math.cos(gap)
+    ring = f'<path d="M{50 + dx:.3f} {51 - dy:.3f}A{r} {r} 0 1 1 {50 - dx:.3f} {51 - dy:.3f}" fill="none" stroke-linecap="round" stroke-width="%s" stroke="%s" %s/>'
+    flat = ('<path d="M42 28V16a8 8 0 0 1 16 0V28Z" fill="#fff"/>' f'<path d="M42 28V42a8 8 0 0 0 16 0V28Z" fill="{GREEN}"/>')
+    if not solid:
+        return f'<g transform="translate({x} {y}) scale({k})">{ring % (w, GREEN, "")}{flat}</g>'
+    return f'''<defs><linearGradient id="{uid}r" gradientUnits="userSpaceOnUse" x1="20" y1="20" x2="80" y2="88"><stop offset="0" stop-color="#8dffb6"/><stop offset=".4" stop-color="#4cf08a"/><stop offset="1" stop-color="#12913f"/></linearGradient>
+<filter id="{uid}s" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.6"/></filter></defs>
+<g transform="translate({x} {y}) scale({k})"><g filter="url(#{uid}s)" opacity=".5" transform="translate(0 3)">{ring % (w, "#000", "")}</g>{ring % (w, f"url(#{uid}r)", "")}
+<path d="M{50 - 33.6 * math.sin(math.radians(38)):.2f} {51 - 33.6 * math.cos(math.radians(38)):.2f}A33.6 33.6 0 0 0 {50 - 33.6:.2f} 55" fill="none" stroke="#eafff1" stroke-width="1.7" stroke-linecap="round" opacity=".75"/>
+{pill(50, 29, 42, 16, 0, uid + "c", False)}</g>'''
 
-# ---------- app icons: a coin tile with a small pill badge, the way coins look on the site
+# ---------- logo, and the capsule from inside it for everything that is about coins
+LOGO = mark(0, 0, 256)
+COIN = pill(128, 128, 216, 92, 0, "l", False)
+svg("usr/share/pumpos/logo", LOGO, 256, 256, 512, True)
+svg("usr/share/pumpos/capsule", COIN, 256, 256, 512, True)
+for name, art in (("pumpos", LOGO), ("pumpos-coin", COIN)):
+    for s in (16, 24, 32, 48, 64, 128, 256):
+        svg(f"usr/share/icons/hicolor/{s}x{s}/apps/{name}", art, 256, 256, s)
+    svg(f"usr/share/icons/hicolor/scalable/apps/{name}", art, 256, 256, None, True)
+
+# ---------- app icons: a coin tile with a small capsule badge, the way coins look on the site
 GLYPH = {
  "terminal": '<path d="M76 92l34 34-34 34M128 164h52"/>',
  "files": '<path d="M68 96a12 12 0 0 1 12-12h28l16 18h52a12 12 0 0 1 12 12v46a12 12 0 0 1-12 12H80a12 12 0 0 1-12-12z"/>',
@@ -77,7 +95,7 @@ GLYPH = {
  "bluetooth": '<path d="M96 100l64 56-32 28V72l32 28-64 56"/>',
  "network": '<path d="M70 112a84 84 0 0 1 116 0M90 136a54 54 0 0 1 76 0M110 158a26 26 0 0 1 36 0M128 178h.1"/>',
 }
-TILE = {"terminal": "#123a23", "files": "#14532d", "text": "#1e3a8a", "image": "#581c87", "video": "#831843",
+TILE = {"web": "#15803d", "terminal": "#123a23", "files": "#14532d", "text": "#1e3a8a", "image": "#581c87", "video": "#831843",
  "shot": "#713f12", "tasks": "#14532d", "settings": "#2e3135", "sound": "#7c2d12", "calc": "#1e3a8a",
  "install": "#15803d", "home": "#14532d", "trash": "#2e3135", "drive": "#2e3135", "archive": "#713f12",
  "doc": "#7f1d1d", "bluetooth": "#1e3a8a", "network": "#14532d"}
@@ -101,10 +119,10 @@ DEVICES = {"drive": ["drive-harddisk", "drive-removable-media", "media-removable
 
 def tile(kind):
     c = TILE[kind]
+    badge = pill(128, 128, 148, 64, 0, "v", False) if kind == "web" else f'<circle cx="206" cy="206" r="42" fill="#0e0f11"/>{pill(206, 206, 62, 27, 0, "b", False)}'
     return f'''<defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{c}"/><stop offset="1" stop-color="#0e0f11"/></linearGradient></defs>
 <rect x="18" y="18" width="220" height="220" rx="50" fill="url(#t)" stroke="{STROKE.get(c, GREEN)}" stroke-opacity=".55" stroke-width="5"/>
-<g fill="none" stroke="{STROKE.get(c, GREEN)}" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">{GLYPH[kind]}</g>
-<circle cx="206" cy="206" r="42" fill="#0e0f11"/>{pill(206, 206, 64, 29, 45, "b", False)}'''
+<g fill="none" stroke="{STROKE.get(c, GREEN)}" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">{GLYPH.get(kind, "")}</g>{badge}'''
 
 T = "usr/share/icons/PumpOS"
 for ctx, table in (("apps", NAMES), ("places", PLACES), ("devices", DEVICES)):
@@ -113,7 +131,7 @@ for ctx, table in (("apps", NAMES), ("places", PLACES), ("devices", DEVICES)):
             svg(f"{T}/scalable/{ctx}/{n}", tile(kind), 256, 256, None, True)
 for n in ("firefox-esr", "firefox", "web-browser"):
     pass  # Firefox keeps its own icon
-svg(f"{T}/scalable/apps/pumpfun-web", LOGO, 256, 256, None, True)
+svg(f"{T}/scalable/apps/pumpfun-web", tile("web"), 256, 256, None, True)
 svg(f"{T}/scalable/apps/distributor-logo", LOGO, 256, 256, None, True)
 
 # ---------- wallpapers
@@ -131,7 +149,7 @@ def curve():
             f'<polyline points="{line}" fill="none" stroke="{GREEN}" stroke-width="7" stroke-linecap="round" opacity=".9"/>')
 
 svg("usr/share/backgrounds/pumpos/bonding",
-    dots() + '<circle cx="1620" cy="1020" r="1250" fill="url(#gl)"/>' + curve() + pill(1620, 1040, 1020, 440, 45, "w"), W, H, W)
+    dots() + '<circle cx="1620" cy="1020" r="1250" fill="url(#gl)"/>' + curve() + mark(1620 - 640, 1040 - 660, 1280, "w", True), W, H, W)
 
 random.seed(7)
 def candles():
@@ -149,40 +167,33 @@ def candles():
 svg("usr/share/backgrounds/pumpos/trenches", dots() + '<circle cx="3000" cy="700" r="1200" fill="url(#gl)"/>' + candles(), W, H, W)
 svg("usr/share/backgrounds/pumpos/plain", dots() + f'<circle cx="{W // 2}" cy="{H + 200}" r="1500" fill="url(#gl)"/>', W, H, W)
 
-# ---------- boot splash (Plymouth): the pill fills up as the computer boots
+# ---------- boot splash (Plymouth): the ring closes as the computer boots, then the capsule lights up
 PLY = "usr/share/plymouth/themes/pumpos"
 def splash():
     S, R = 420, 2
     big = S * R
-    def capsule(fill):
-        im = Image.new("L", (big, big), 0)
-        ImageDraw.Draw(im).rounded_rectangle([big * .32, big * .06, big * .68, big * .94], big * .18, fill=fill)
-        return im
-    mask = capsule(255)
-    grad = Image.new("RGB", (big, 1))
-    for x in range(big):
-        t = min(1, max(0, (x / big - .32) / .36))
-        a, b = ((182, 255, 208), (52, 214, 117)) if t < .4 else ((52, 214, 117), (12, 122, 59))
-        k = t / .4 if t < .4 else (t - .4) / .6
-        grad.putpixel((x, 0), tuple(int(a[i] + (b[i] - a[i]) * k) for i in range(3)))
-    grad = grad.resize((big, big))
-    empty = Image.new("RGBA", (big, big), (0, 0, 0, 0))
-    empty.paste(Image.new("RGB", (big, big), MUTED), (0, 0), mask)
-    d = ImageDraw.Draw(empty)
-    d.rounded_rectangle([big * .32, big * .06, big * .68, big * .94], big * .18, outline="#3f424a", width=5)
-    shine = Image.new("RGBA", (big, big), (0, 0, 0, 0))
-    ImageDraw.Draw(shine).rounded_rectangle([big * .385, big * .22, big * .413, big * .5], big * .014, fill=(255, 255, 255, 60))
+    u = big / 100
+    def ring(d, share, fill, width=11.5):
+        """Part of the power button's ring, clockwise from the right of the gap, with round ends."""
+        a0, a1, r = -57, -57 + 294 * share, 31
+        d.arc([(50 - r - width / 2) * u, (51 - r - width / 2) * u, (50 + r + width / 2) * u, (51 + r + width / 2) * u], a0, a1, fill=fill, width=round(width * u))
+        for a in (a0, a1):
+            x, y = 50 + r * math.cos(math.radians(a)), 51 + r * math.sin(math.radians(a))
+            d.ellipse([(x - width / 2) * u, (y - width / 2) * u, (x + width / 2) * u, (y + width / 2) * u], fill=fill)
+    def bar(d, top, low):
+        d.rounded_rectangle([42 * u, 8 * u, 58 * u, 50 * u], 8 * u, fill=low)
+        d.rounded_rectangle([42 * u, 8 * u, 58 * u, 40 * u], 8 * u, fill=top)
+        d.rectangle([42 * u, 28 * u, 58 * u, 40 * u], fill=low)
     f1, f2 = font(26, "SemiBold"), font(18)
     def frame(i):
         p = i / 40
-        im = empty.copy()
-        level = int(big * (.94 - .88 * p))
-        m = mask.copy()
-        ImageDraw.Draw(m).rectangle([0, 0, big, level], fill=0)
-        im.paste(grad, (0, 0), m)
-        im.alpha_composite(shine)
-        # rotate(-45) leans the capsule to the right, like the logo
-        im = im.rotate(-45, resample=Image.BICUBIC).resize((S, S), Image.LANCZOS)
+        im = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        ring(d, 1, MUTED)
+        if p:
+            ring(d, p, GREEN)
+        bar(d, *(("#ffffff", GREEN) if p == 1 else ("#3f424a", MUTED)))
+        im = im.resize((S, S), Image.LANCZOS)
         out = Image.new("RGBA", (S, S + 90), (0, 0, 0, 0))
         out.alpha_composite(im)
         d = ImageDraw.Draw(out)
@@ -221,7 +232,7 @@ def grub():
                         f"{FONTS}/Geist-{weight}.ttf"], check=True)
 grub()
 # Secure Boot stops GRUB from loading fonts, so the title is part of the picture
-svg("title", f'<g transform="translate(180 0) scale(.78)">{LOGO}</g><g font-family="Geist" text-anchor="middle"><text x="280" y="258" font-size="46" font-weight="700" fill="#fff">PumpOS</text>'
+svg("title", f'<g transform="translate(180 4) scale(.78)">{LOGO}</g><g font-family="Geist" text-anchor="middle"><text x="280" y="258" font-size="46" font-weight="700" fill="#fff">PumpOS</text>'
     f'<text x="280" y="294" font-size="19" fill="{DIM}">fan-made, built on Debian</text></g>', 560, 310, 560, root=GRUB)
 
 # ---------- window frames (xfwm4)
@@ -293,7 +304,7 @@ def slide(n, title, sub, art):
         f'{art}<g font-family="Geist"><text x="60" y="215" font-size="46" font-weight="700" fill="{TEXT}">{title[0]}</text>'
         f'<text x="60" y="270" font-size="46" font-weight="700" fill="{GREEN}">{title[1]}</text>'
         f'<text x="60" y="325" font-size="21" fill="{DIM}">{sub}</text></g>', 900, 460, 900)
-slide(1, ("Your computer", "is bonding."), "PumpOS is being copied to your disk.", pill(700, 220, 300, 130, 45, "s"))
+slide(1, ("Your computer", "is bonding."), "PumpOS is being copied to your disk.", mark(560, 90, 280, "s", True))
 bars = "".join(f'<rect x="{600 + i * 34}" y="{360 - h}" width="20" height="{h}" rx="5" fill="{RED if i in (2, 5) else GREEN}"/>' for i, h in enumerate((60, 95, 70, 130, 175, 140, 220, 270)))
 slide(2, ("Runners on screen", "all day."), "Live coins sit under the top bar. No tab needed.", bars)
 slide(3, ("Press Super.", "Paste a CA."), "DYOR in one second, before you ape.",
