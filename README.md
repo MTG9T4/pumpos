@@ -1,6 +1,8 @@
 <div align="center">
 
-# PumpOS
+<img src="docs/logo.svg" width="96" alt="The PumpOS logo: a power button with a capsule for its bar">
+
+# PumpOS 1.0
 
 ### The first operating system built for pump.fun
 
