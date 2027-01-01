@@ -6,9 +6,10 @@
 
 Your computer was made for meetings. This one was made for the trenches.
 
-[![Watch the PumpOS film](docs/film.gif)](docs/pumpos-film.mp4)
+<!-- FILM: once the repo is public, drop docs/pumpos-film.mp4 into the GitHub editor here to get a real player with sound -->
+[![Five moments from the PumpOS film](docs/film.gif)](docs/pumpos-film.mp4?raw=true)
 
-**[▶ Watch the film, 1:43 with sound](docs/pumpos-film.mp4)** &nbsp;·&nbsp; **[⬇ Download PumpOS](../../releases/latest)**
+**[⬇ Download PumpOS](../../releases/latest)** &nbsp;·&nbsp; **[▶ Get the full film](docs/pumpos-film.mp4?raw=true)** (1:43, with sound, 9 MB)
 
 Free. Open source. Boots from a USB stick in front of whatever you run now.
 
@@ -45,6 +46,10 @@ You copy a CA. Windows does nothing. You open a tab, paste it, wait, open a seco
 ### DYOR in one copy
 
 Copy a CA in Telegram, Discord, X or a text file. Can the dev mint more? Can they freeze wallets? What do the top 10 wallets hold, and what does the dev hold? It's on your screen, with the last hour's chart, the bonding curve and what you hold of it. If a check has no data, it says Unknown instead of looking safe.
+
+Someone sends a cheaper copy of a running coin? Caught.
+
+![A copied vamp is flagged, with the busier coin next to it](docs/vamp.png)
 
 ### An alarm for your bags
 
@@ -109,7 +114,7 @@ It also makes coin art: right-click any picture for a 1000x1000 coin image or a 
 
 ![The PumpOS desktop](docs/desktop.png)
 
-Under the green is [Debian 13](https://www.debian.org), one of the oldest and most trusted Linux systems. Firefox, files, documents, video and thousands of free apps all work. Security updates install themselves. You can encrypt the whole system with one tick.
+Under the green is [Debian 13](https://www.debian.org), one of the oldest and most trusted Linux systems. Firefox, files, documents, video and thousands of free apps all work. Security updates install themselves. You can encrypt it with one tick.
 
 - **No wallet, no keys.** PumpOS never asks for a seed phrase or a private key. It can look at a public address. It can't touch it.
 - **No account, no tracking by us.** [Everything that leaves your computer](#what-leaves-your-computer) is in one table, and one switch turns the live data off.
