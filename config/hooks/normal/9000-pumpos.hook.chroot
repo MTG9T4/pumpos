@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs inside the new system: turns Debian into PumpOS.
 set -e
-VERSION="${PUMPOS_VERSION:-1.1}"
+VERSION="${PUMPOS_VERSION:-1.2}"
 
 chmod 755 /usr/share/calamares/helpers/* /usr/bin/pump /usr/bin/pumpfetch /usr/bin/pump-shell /usr/bin/pumpos-install /usr/bin/pumpos-session /usr/bin/pump-art
 find /etc/skel /usr/share/themes/PumpOS /usr/share/icons/PumpOS /usr/share/backgrounds/pumpos /usr/lib/pumpos -type d -exec chmod 755 {} +

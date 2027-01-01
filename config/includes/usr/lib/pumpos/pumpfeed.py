@@ -27,7 +27,7 @@ IMAGES = {}    # pictures GeckoTerminal knows and DexScreener does not
 
 
 ONLINE = True    # the shell's "Live prices" switch: off means no request leaves, whoever asks
-AGENT = "PumpOS/1.1"
+AGENT = "PumpOS/1.2"
 
 
 # Shared by all desktop workers. Refuse excess calls instead of queuing old work.
@@ -251,7 +251,7 @@ def trending(n=12):
             vol = (a.get("volume_usd") or {}).get("h1")
             out.append({"at": time.monotonic(), "ca": ca, "name": clean(tok.get("name")), "symbol": clean(tok.get("symbol"), 14),
                         "price": num(a.get("base_token_price_usd")), "mc": num(a.get("market_cap_usd") or a.get("fdv_usd")),    # often only the second one. Every pump.fun coin has its full supply out, so they are equal
-                       
+
                         "change_known": numeric(delta), "change": num(delta), "volume": num(vol), "volume_known": numeric(vol),
                         "image": tok.get("image_url") or ""})
         if len(out) >= n:

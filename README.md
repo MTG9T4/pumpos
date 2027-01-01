@@ -2,7 +2,7 @@
 
 <img src="docs/logo.svg" width="96" alt="The PumpOS logo: a power button with a capsule for its bar">
 
-# PumpOS 1.1
+# PumpOS 1.2
 
 ### The first operating system built for pump.fun
 
