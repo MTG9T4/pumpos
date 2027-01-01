@@ -2,7 +2,7 @@
 # Builds the PumpOS ISO. Needs root on Debian 13 (or a privileged debian:trixie container).
 # usage: ./build.sh [work dir]      FAST=1 makes a bigger file in less time
 set -euo pipefail
-VERSION=${PUMPOS_VERSION:-1.2}
+VERSION=${PUMPOS_VERSION:-1.2.1}
 HERE=$(cd "$(dirname "$0")" && pwd)
 WORK=${1:-$HERE/work}
 GEIST=https://github.com/vercel/geist-font/releases/download/v1.10.0/geist-font-v1.10.0.zip

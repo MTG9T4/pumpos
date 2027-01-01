@@ -24,7 +24,7 @@ IMAGES = {}    # pictures GeckoTerminal knows and DexScreener does not
 def get(url, limit=4_000_000):
     if not url.startswith("https://"):
         raise ValueError("https only")
-    req = urllib.request.Request(url, headers={"User-Agent": "PumpOS/1.2", "Accept": "application/json"})
+    req = urllib.request.Request(url, headers={"User-Agent": "PumpOS/1.2.1", "Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=12) as r:
         return r.read(limit)
 
@@ -246,7 +246,7 @@ TOKEN_PROGRAMS = ("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", "TokenkegQfeZyi
 
 def _rpc(method, params):
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode()
-    req = urllib.request.Request(RPC, body, {"Content-Type": "application/json", "User-Agent": "PumpOS/1.2"})
+    req = urllib.request.Request(RPC, body, {"Content-Type": "application/json", "User-Agent": "PumpOS/1.2.1"})
     with urllib.request.urlopen(req, timeout=15) as r:
         j = json.loads(r.read(20_000_000))
     if "result" not in j:
