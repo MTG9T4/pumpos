@@ -2,7 +2,7 @@
 # Builds the PumpOS ISO. Needs root on Debian 13 (or a privileged debian:trixie container).
 # usage: ./build.sh [work dir]      FAST=1 makes a bigger file in less time
 set -euo pipefail
-VERSION=${PUMPOS_VERSION:-1.2.1}
+VERSION=${PUMPOS_VERSION:-1.2.2}
 HERE=$(cd "$(dirname "$0")" && pwd)
 WORK=${1:-$HERE/work}
 GEIST=https://github.com/vercel/geist-font/releases/download/v1.10.0/geist-font-v1.10.0.zip
@@ -45,7 +45,11 @@ cp -r "$WORK/adw/adw-gtk3-dark/gtk-3.0" "$T/"
 for f in gtk.css gtk-dark.css; do
   [ -f "$T/gtk-3.0/$f" ] && printf '\n' | cat - "$T/colors.css" "$T/pump.css" >> "$T/gtk-3.0/$f"
 done
-cp "$HERE/LICENSES/adw-gtk3.txt" "$T/COPYING" 2>/dev/null || true
+cp "$HERE/LICENSES/adw-gtk3.txt" "$T/COPYING"
+printf 'This theme is adw-gtk3 v6.5 by lassekongo83 (LGPL-2.1), from\n%s\nChanged for PumpOS: colors.css and pump.css are appended to gtk.css and gtk-dark.css.\n' "$ADW" > "$T/README"
+[ -s "$FONTS/OFL.txt" ] || { echo "E: the font licence is missing"; exit 1; }
+mkdir -p "$INC/usr/share/doc/pumpos"
+cp "$HERE/LICENSE" "$HERE/THIRD-PARTY.md" "$INC/usr/share/doc/pumpos/"
 printf '[Desktop Entry]\nType=X-GNOME-Metatheme\nName=PumpOS\n\n[X-GNOME-Metatheme]\nGtkTheme=PumpOS\nIconTheme=PumpOS\nCursorTheme=Bibata-Modern-Classic\n' > "$T/index.theme"
 
 echo "== pictures"
@@ -84,9 +88,16 @@ set theme=/boot/grub/live-theme/theme.txt
 export theme
 EOT
 sed -i '/play/d; s/gfxmode=800x600/gfxmode=1920x1080,1280x720,1024x768,auto/' "$B/config.cfg"
-lb build 2>&1 | tee "$WORK/build.log" | grep --line-buffered -E '^(P|E):|^E ' || true
-ISO=$(ls pumpos*.iso 2>/dev/null | head -1)
-[ -n "$ISO" ] || { echo "no ISO, see $WORK/build.log"; tail -30 "$WORK/build.log"; exit 1; }
+rm -f ./*.iso
+set +e
+lb build 2>&1 | tee "$WORK/build.log" | grep --line-buffered -E '^(P|E):|^E '
+STATUS=${PIPESTATUS[0]}
+set -e
+ISO=$(ls pumpos*.iso 2>/dev/null || true)
+if [ "$STATUS" != 0 ] || [ ! -f "$ISO" ]; then    # also catches more than one file
+  echo "E: the build failed ($STATUS), see $WORK/build.log"; tail -30 "$WORK/build.log"; echo "E: no ISO"; exit 1
+fi
 mkdir -p "$WORK/out"
 mv "$ISO" "$WORK/out/PumpOS-$VERSION-amd64.iso"
-cd "$WORK/out" && sha256sum "PumpOS-$VERSION-amd64.iso" > SHA256SUMS && ls -lh
+cp binary/live/filesystem.packages "$WORK/out/PACKAGES.txt"
+cd "$WORK/out" && sha256sum "PumpOS-$VERSION-amd64.iso" PACKAGES.txt > SHA256SUMS && ls -lh

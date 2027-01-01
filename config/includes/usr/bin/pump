@@ -57,7 +57,11 @@ def main(a):
     try:
         if cmd in ("trending", "top"):
             table(feed.trending())
+        elif rest and cmd in ("search", "coin", "vamps", "bags", "open") and feed.secret(" ".join(rest)):
+            return fail("That looks like a private key or seed phrase. It was not sent. It is in your shell history now: run  history -c  and move the funds to a new wallet.")
         elif cmd == "search" and rest:
+            if not feed.searchable(" ".join(rest)):
+                return fail("Search for a name, a ticker or a CA.")
             hits = feed.search(" ".join(rest), 10)
             if not hits:
                 return fail("No pump.fun coin found.")
@@ -99,9 +103,14 @@ def main(a):
             calls = feed.load("calls.json", [])
             if not calls:
                 return fail("No callouts yet. Copy a CA and hit Callout.")
-            now = feed.prices({c["ca"] for c in calls[-30:]})
-            for c in calls[-30:]:
+            now, cas = {}, list(dict.fromkeys(c["ca"] for c in calls))
+            for k in range(0, len(cas), 30):
+                now.update(feed.prices(set(cas[k:k + 30])))
+            for c in calls:
                 mc = now.get(c["ca"], {}).get("mc", 0)
+                if not mc:
+                    print(f"  {time.strftime('%d %b %H:%M', time.localtime(c['time']))}  {bold(f'{c['symbol']:<14}')}{feed.usd(c['mc']):>8} \u2192 {dim('no price right now')}")
+                    continue
                 x = mc / c["mc"] if c["mc"] else 0
                 print(f"  {time.strftime('%d %b %H:%M', time.localtime(c['time']))}  {bold(f'{c['symbol']:<14}')}{feed.usd(c['mc']):>8} \u2192 {feed.usd(mc):<8}{(green if x >= 1 else red)(f'{x:>6.2f}x')}  {dim('banger' if x >= 2 else 'rekt' if x < .5 else 'crabbing')}")
         elif cmd == "open":

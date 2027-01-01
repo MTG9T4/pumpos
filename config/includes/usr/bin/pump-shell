@@ -13,7 +13,7 @@ gi.require_version("GdkX11", "3.0")
 from gi.repository import Gdk, GdkX11, Gio, GLib, Gtk  # noqa: E402
 import pumpfeed as feed  # noqa: E402
 from trader import Trader  # noqa: E402
-from ui import btn, coin_pic, coin_row, icon, lab, pack, rounded, run, thread, web  # noqa: E402
+from ui import btn, coin_pic, coin_row, icon, lab, latest, pack, rounded, run, thread, web  # noqa: E402
 
 CONF = os.path.expanduser("~/.config/pumpos/shell.json")
 NAV = [("Home", ""), ("Coins", "explore"), ("Perps", "perps"), ("Predict", "predict"), ("Packs", "packs"), ("Leaderboard", "leaderboard")]
@@ -92,6 +92,7 @@ class Shell(Trader, Gtk.Application):
                 self.conf.update(json.load(f))
         except (OSError, ValueError):
             pass
+        feed.ONLINE = self.conf["live"]
         self.coins, self.modal, self.ready, self.misses = [], None, False, 0
 
     # ---- start
@@ -107,7 +108,7 @@ class Shell(Trader, Gtk.Application):
             self.open_last()
         elif "--callout" in args:
             self.callout_last()
-        elif "--coin" in args[:1] and len(args) == 2 and feed.CA.match(args[1]):
+        elif "--coin" in args[:1] and len(args) == 2 and feed.is_ca(args[1]):
             self.coin_panel(args[1])
         elif "--apps" in args:
             self.toggle("apps", self.open_apps)
@@ -165,9 +166,7 @@ class Shell(Trader, Gtk.Application):
         return False
 
     def save(self):
-        os.makedirs(os.path.dirname(CONF), exist_ok=True)
-        with open(CONF, "w") as f:
-            json.dump(self.conf, f)
+        feed.store("shell.json", self.conf)
 
     # ---- top bar
     def make_bar(self):
@@ -252,7 +251,7 @@ class Shell(Trader, Gtk.Application):
     # ---- data
     def refresh(self):
         if self.conf["live"]:
-            thread(feed.trending, self.got)
+            latest("trending", feed.trending, self.got)
         else:
             self.got(None)
         return True
@@ -266,7 +265,7 @@ class Shell(Trader, Gtk.Application):
         if not self.conf["live"] or (self.misses >= 3 and self.coins):
             self.coins = []
         if self.misses and not self.coins and self.conf["live"]:
-            GLib.timeout_add_seconds(8, lambda: (thread(feed.trending, lambda c: c and self.got(c)), False)[1])
+            GLib.timeout_add_seconds(8, lambda: (self.conf["live"] and latest("trending", feed.trending, lambda c: c and self.got(c)), False)[1])
         self.tag.set_text("Runners 1h" if self.coins else ("Live prices are off, ser" if not self.conf["live"] else "Waiting on internet, ser"))
         self.fill_ticker()
         self.fill_card()
@@ -366,7 +365,7 @@ class Shell(Trader, Gtk.Application):
         self.bagbar.set_visible(bags)
         if bags:
             b = self.bag
-            self.total.set_text(f"{feed.usd(sum(c['value'] for c in b['coins']))} in bags, {b['sol']:.2f} SOL" if b else "")
+            self.total.set_text(self.bag_line() if b else "")
             self.addb.get_child().set_text("Wallets" if self.wallets else "Add wallet")
         self.show_card()
 
@@ -443,6 +442,7 @@ class Shell(Trader, Gtk.Application):
         self.conf[key] = not self.conf[key]
         self.save()
         if key == "live":
+            feed.ONLINE = self.conf["live"]
             self.misses = 0
             self.refresh()
         else:
@@ -559,7 +559,7 @@ class Shell(Trader, Gtk.Application):
             for k in lst.get_children():
                 k.destroy()
             ql = q.lower()
-            ca = bool(feed.CA.match(q))
+            ca = feed.is_ca(q)
             if q and not ca:
                 hits = [a for a in every if ql in a.title.lower() or ql in a.get_display_name().lower() or ql in (a.get_description() or "").lower()
                         or any(ql in k.lower() for k in (a.get_keywords() or []))]
@@ -586,9 +586,16 @@ class Shell(Trader, Gtk.Application):
             state["n"] += 1
             n, q = state["n"], entry.get_text().strip()
             if not q:
-                draw("", self.coins[:6])
+                if not state.get("warned"):
+                    draw("", self.coins[:6])
+                state["warned"] = False
                 return
-            ask = len(q) >= 2 and self.conf["live"]
+            if feed.secret(q):
+                state["warned"] = True
+                entry.set_text("")
+                draw("", [], "That looks like a private key or seed phrase. It was not searched, sent or saved.\nNever paste it anywhere, and clear your clipboard.")
+                return
+            ask = feed.searchable(q) and self.conf["live"]
             draw(q, [], "Sniffing out coins\u2026" if ask else None)
             if not ask:
                 return

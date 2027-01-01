@@ -1,4 +1,31 @@
 #!/bin/sh
 # Opens the installer. Only useful from the live session.
-xhost +si:localuser:root >/dev/null 2>&1
-exec sudo -E env QT_QPA_PLATFORM=xcb QT_QPA_PLATFORMTHEME=gtk3 GTK_THEME=PumpOS calamares "$@"
+[ -d /run/live/medium ] || { echo "The installer runs from the PumpOS USB stick."; exit 1; }
+
+# Secure Boot's signed GRUB always lives in EFI/debian, so a Debian already on a disk shares that folder.
+found=
+for part in $(lsblk -rno PATH,PARTTYPE | awk 'tolower($2)=="c12a7328-f81f-11d2-ba4b-00a0c93ec93b"{print $1}'); do
+  at=$(mktemp -d)
+  if sudo mount -o ro "$part" "$at" 2>/dev/null; then
+    [ -d "$at/EFI/debian" ] && found="$found $part"
+    sudo umount "$at"
+  fi
+  rmdir "$at"
+done
+if [ -n "$found" ]; then
+  python3 - "$found" <<'EOF' || exit 0
+import sys
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk
+d = Gtk.MessageDialog(message_type=Gtk.MessageType.WARNING, text="Debian or PumpOS is already on this computer")
+d.format_secondary_text(f"Its boot loader is on{sys.argv[1]}.\n\nIf you erase that disk, go ahead.\n\nIf you install next to it, PumpOS replaces its boot loader. "
+                        "The old system stays on the disk and should appear in PumpOS's boot menu, but back up your files first.")
+d.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Continue", Gtk.ResponseType.OK)
+d.set_default_response(Gtk.ResponseType.CANCEL)
+sys.exit(0 if d.run() == Gtk.ResponseType.OK else 1)
+EOF
+fi
+# root gets the screen for the installer only, through the user's own X key
+exec sudo env DISPLAY="$DISPLAY" XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}" LANG="$LANG" QT_QPA_PLATFORM=xcb QT_QPA_PLATFORMTHEME=gtk3 \
+  GTK_THEME=PumpOS QT_SCALE_FACTOR="${QT_SCALE_FACTOR:-1}" calamares "$@"

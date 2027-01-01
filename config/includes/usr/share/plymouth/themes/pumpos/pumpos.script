@@ -1,10 +1,17 @@
 Window.SetBackgroundTopColor(0.055, 0.059, 0.067);
 Window.SetBackgroundBottomColor(0.055, 0.059, 0.067);
-for (i = 0; i <= 40; i++) frame[i] = Image("f" + i + ".png");
-pill = Sprite(frame[0]);
 W = Window.GetWidth(); H = Window.GetHeight();
+# room for the pill and, under it, the disk password: 510 + 130 pixels, smaller on small screens
+k = H / 700; if (k > 1) k = 1;
+for (i = 0; i <= 40; i++) {
+  frame[i] = Image("f" + i + ".png");
+  if (k < 1) frame[i] = frame[i].Scale(Math.Int(frame[i].GetWidth() * k), Math.Int(frame[i].GetHeight() * k));
+}
+pill = Sprite(frame[0]);
 pill.SetX(W / 2 - frame[0].GetWidth() / 2);
-pill.SetY(H / 2 - frame[0].GetHeight() / 2);
+top = H / 2 - frame[0].GetHeight() / 2;
+if (top + frame[0].GetHeight() + 110 > H) top = H - frame[0].GetHeight() - 110;
+pill.SetY(top);
 shown = 0; target = 0; down = 0;
 mode = Plymouth.GetMode();
 if (mode == "shutdown" || mode == "reboot") { down = 1; pill.SetOpacity(0); }
@@ -31,7 +38,7 @@ box.image = Image("entry.png"); dot = Image("bullet.png");
 dots[0] = NULL;
 fun hide() { global.box.sprite = NULL; global.label.sprite = NULL; for (i = 0; global.dots[i]; i++) global.dots[i] = NULL; }
 fun password(prompt, count) {
-  y = H / 2 + frame[0].GetHeight() / 2 + 20;
+  y = top + frame[0].GetHeight() + 10;
   if (!box.sprite) { global.box.sprite = Sprite(box.image); box.sprite.SetPosition(W / 2 - box.image.GetWidth() / 2, y + 30, 10); }
   img = Image.Text("Password to unlock this disk", 0.57, 0.59, 0.63);
   if (!label.sprite) global.label.sprite = Sprite();

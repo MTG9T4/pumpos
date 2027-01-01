@@ -4,7 +4,7 @@ A desktop operating system for people who live on pump.fun. You boot it from a U
 
 ![The PumpOS desktop](docs/desktop.png)
 
-PumpOS is a fan project. It is not made, endorsed or reviewed by pump.fun. All artwork here was drawn for this project.
+PumpOS is an independent fan project. It is not affiliated with, sponsored by or endorsed by pump.fun, Debian or Mozilla. The PumpOS artwork was drawn for this project.
 
 ## What it does that a normal desktop doesn't
 
@@ -14,9 +14,11 @@ PumpOS is a fan project. It is not made, endorsed or reviewed by pump.fun. All a
 
 The panel also shows the last hour's chart, how far the coin is along the bonding curve, and what you hold of it. If other coins use the same ticker, it says whether you copied the main one or what might be a vamp.
 
-**Your bags, and an alarm.** Paste a public wallet address in the Bags tab. You see what each coin is worth now. If a coin you hold or watch loses 40% of the money in its pool, or half its price, within three minutes, an alert stays on screen until you close it. PumpOS checks every 10 seconds, so a faster rug can still beat it.
+**Your bags, and an alarm.** Paste a public wallet address in the Bags tab. You see what each coin is worth now. If a coin you hold or watch loses 40% of the money in its pool, or half its price, within three minutes, an alert stays on screen until you close it.
 
-**Fresh launches.** PumpOS watches every launch and the Fresh tab lists only the ones people are buying, with their age and place on the curve.
+Don't lean on the alarm alone. It asks every 10 seconds and needs the internet and DexScreener to answer, so a fast rug can beat it. It covers bags worth $1 or more and pools that held at least $1,000. Each coin rings once per ten minutes for each kind of drop. With more than 150 coins, they take turns.
+
+**Fresh launches.** PumpOS listens to pump.fun launches and the Fresh tab lists up to eight that people are buying, with their age and place on the curve.
 
 **Bonding alerts.** A notification when a coin bonds, with a button that opens it. The last ones stay in the Bonded tab.
 
@@ -24,7 +26,7 @@ The panel also shows the last hour's chart, how far the coin is along the bondin
 
 **A watchlist that talks.** Press Watch on any coin. You get a notification each time it moves 25%, and one more at a market cap you choose.
 
-**Callout cards.** Press Super+C after copying a CA. Type your line, and PumpOS draws a card with the live numbers and copies it, ready to paste on the coin page. It saves the market cap of your first call, so the next card shows how many x it did. `pump calls` lists them all, good and bad.
+**Callout cards.** Press Super+C after copying a CA. Type your line, and PumpOS draws a card with the live numbers and copies it, ready to paste on the coin page. It saves the market cap of your first call, so the next card shows how many x it did. `pump calls` lists them all, good and bad. The record is only on your computer, so a card is your word, not proof.
 
 ![A callout card](docs/callout.png)
 
@@ -34,7 +36,7 @@ The panel also shows the last hour's chart, how far the coin is along the bondin
 
 **One search box.** Press Super. Type an app, a ticker or a CA.
 
-The top bar is pump.fun's own menu, with live coins under it. Firefox opens on pump.fun, and so does every new tab.
+The top bar links to the same pages as pump.fun's menu, with live coins under it. Firefox opens on pump.fun, and so does every new tab.
 
 ## It speaks trenches
 
@@ -43,7 +45,7 @@ The top bar is pump.fun's own menu, with live coins under it. Firefox opens on p
 | PumpOS says | It means |
 |---|---|
 | Runners, Fresh | trending coins, new launches people are buying |
-| Might be a vamp | a busier coin has the same ticker |
+| Might be a vamp | a busier coin has the same ticker. The busier one is usually the original, not always |
 | Ape page | the coin's page on pump.fun. Nothing is bought until you buy it there |
 | Is getting jeeted | the price is falling fast |
 | Might be a rug | the money is leaving the pool |
@@ -83,31 +85,46 @@ pump cook            update the whole system
 2. Write it to a USB stick of 4 GB or more with [balenaEtcher](https://etcher.balena.io) or [Rufus](https://rufus.ie). This erases the stick.
 3. Restart the computer from the stick. Nothing on your disk changes until you run **Install PumpOS**.
 
+If Debian is already on the computer, give PumpOS its own disk or back up first. They share one boot folder, and PumpOS replaces what is in it.
+
 It needs a 64-bit Intel or AMD processor and 4 GB of memory. 8 GB is better if you keep many tabs open. Secure Boot can stay on. It doesn't run on Apple Silicon Macs or phones. The live user is `degen` and its password is `live`.
 
 In a virtual machine, give it 4 GB of memory and 2 processors.
 
 ## Your wallet
 
-PumpOS has no wallet and never asks for a seed phrase or a private key. The Bags tab takes a public address, which can only be looked at. If you paste a private key there by mistake, PumpOS refuses it and doesn't save it. If a window in PumpOS asks for one, it is fake. Install your wallet extension yourself, from its official page.
+PumpOS has no wallet and never asks for a seed phrase or a private key. If a window in PumpOS asks for one, it is fake. Install your wallet extension yourself, from its official page.
+
+If you paste a private key or seed phrase into search or Bags by mistake, PumpOS clears it and doesn't send or save it. It recognises the usual forms: 64-byte keys, key files and phrases of 12 words or more. One form it can't recognise is a bare 32-byte seed, because that looks exactly like a public address. So never paste secrets anywhere.
 
 For real trading, install PumpOS and tick **Encrypt system**. The live stick forgets everything when you turn it off, and its password is public.
 
-The firewall is on and lets nothing in. Debian's security updates install themselves.
+With **Encrypt system**, everything is encrypted except the small boot partition, which holds no personal files and no key.
+
+The firewall refuses connections that come from outside. Debian's security updates install themselves. PumpOS's own shell does not update itself yet, so watch the releases page.
 
 ## What leaves your computer
 
-There is no account and no tracking. The shell calls these public services:
+There is no account and no tracking by us. PumpOS calls these public services:
 
 | Service | What it gets | When |
 |---|---|---|
-| GeckoTerminal | nothing about you, or a coin address | every minute for the ticker, and for a coin's chart |
-| DexScreener | coin addresses or your search word | when you copy, search, watch or hold a coin |
+| GeckoTerminal | coin pool addresses | every minute for the ticker, and for a coin's chart |
+| DexScreener | addresses of coins you copy, search, watch or hold, and your search words | as you type a search, and every 10 seconds for coins you follow |
 | Solana's public RPC | the wallet address you add | every 45 seconds, only if you add one |
 | RugCheck | a coin address | when a coin opens |
 | PumpPortal | nothing about you | stays connected, for launches and bonding alerts |
+| Picture servers of GeckoTerminal, CoinGecko and DexScreener | which coin pictures you load | when a coin is shown |
+| pump.fun | what any website sees | when Firefox opens, which is at login on computers with 6 GB of memory or more |
+| Debian | which packages you install or update | daily, and when you install software |
 
-Like any website, they see your IP address. PumpOS reads copied text on your computer and sends it only when it holds exactly one Solana address. A wallet address you copy looks the same as a coin address, so it is looked up too. Private keys are longer and never match. You can turn all of this off in the **More** menu.
+Like any website, they see your IP address. Together, DexScreener and the RPC could work out which coins belong to one person.
+
+**The search box searches coins too.** Words you type there to find an app also go to DexScreener.
+
+PumpOS reads copied text on your computer and sends it only when it holds exactly one Solana address. A wallet address you copy looks the same as a coin address, so it is looked up too.
+
+**More**, then **Live prices**, turns off every request in this table except the last two. **Sniff copied CAs** and **Browser locked in** turn off those parts alone. Your wallets, watchlist and calls are stored in `~/.config/pumpos`, readable only by you. Delete that folder to forget them.
 
 The checks are facts about a coin, not advice. A coin can pass them all and still go to zero.
 
@@ -116,13 +133,13 @@ The checks are facts about a coin, not advice. A coin can pass them all and stil
 On Debian 13, as root:
 
 ```
-./build.sh
+bash build.sh
 ```
 
 Anywhere with Docker:
 
 ```
-docker run --rm --privileged -v "$PWD":/src -w /src debian:trixie ./build.sh /src/work
+docker run --rm --privileged -v "$PWD":/src -w /src debian:trixie bash build.sh /src/work
 ```
 
 The ISO lands in `work/out`. `FAST=1` builds sooner and makes a bigger file.
@@ -141,4 +158,4 @@ The ISO lands in `work/out`. `FAST=1` builds sooner and makes a bigger file.
 
 ## License
 
-The code in this repository is [MIT](LICENSE). The ISO also contains unmodified Debian packages, and each keeps its own license (see `/usr/share/doc` in the system). Their source code is at [deb.debian.org](https://deb.debian.org/debian) and [snapshot.debian.org](https://snapshot.debian.org). pump.fun, Debian and Firefox are trademarks of their owners.
+The code in this repository is [MIT](LICENSE). The ISO also contains Debian packages, a theme, icons and a font under their own licences. [THIRD-PARTY.md](THIRD-PARTY.md) lists them, what we changed, and where their source code is.

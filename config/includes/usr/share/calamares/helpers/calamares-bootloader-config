@@ -3,8 +3,15 @@
 # (Debian's own version downloads it.) The UEFI one is already in the image;
 # the one for older BIOS computers comes from a package file we ship.
 set -e
+# keep a copy of another Debian's boot files before grub-install writes to the same folder
+keep() {
+  local efi="$CHROOT/boot/efi/EFI"
+  if [ -d "$efi/debian" ] && [ ! -e "$efi/debian-before-pumpos" ]; then cp -r "$efi/debian" "$efi/debian-before-pumpos" || true; fi
+}
 CHROOT=$(mount | grep proc | grep calamares | awk '{print $3}' | sed -e "s#/proc##g" | head -1)
-[ -n "$CHROOT" ] || { echo "can't find the new system"; exit 1; }
+case "$CHROOT" in /tmp/calamares-root-*) ;; *) echo "can't find the new system"; exit 1;; esac
+[ -x "$CHROOT/usr/sbin/update-grub" ] || { echo "the new system is incomplete"; exit 1; }
+keep
 if [ "$(mount | grep "$CHROOT " | cut -c -16)" = "/dev/mapper/luks" ]; then
   # the disk key goes into the start-up image, so only root may read it
   echo "UMASK=0077" > "$CHROOT/etc/initramfs-tools/conf.d/initramfs-permissions"

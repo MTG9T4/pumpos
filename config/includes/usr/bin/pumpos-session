@@ -19,11 +19,11 @@ if [ ! -e "$conf/setup-2" ]; then
     xfconf-query -c xfce4-desktop -p "/backdrop/screen0/monitor$s/workspace0/last-image" -n -t string -s /usr/share/backgrounds/pumpos/bonding.png
     xfconf-query -c xfce4-desktop -p "/backdrop/screen0/monitor$s/workspace0/image-style" -n -t int -s 5
   done
-  for f in "$HOME"/Desktop/*.desktop; do
-    [ -e "$f" ] || continue
+  f="$HOME/Desktop/pumpfun.desktop"
+  if [ -e "$f" ] && cmp -s "$f" /usr/share/applications/pumpfun-web.desktop; then
     chmod +x "$f"
     gio set -t string "$f" metadata::xfce-exe-checksum "$(sha256sum "$f" | cut -d' ' -f1)"
-  done
+  fi
   if [ -d /run/live/medium ]; then
     d="$HOME/Desktop/install.desktop"
     cp /usr/share/applications/pumpos-install.desktop "$d" && chmod +x "$d"

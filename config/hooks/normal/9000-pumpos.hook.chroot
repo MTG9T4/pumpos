@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs inside the new system: turns Debian into PumpOS.
 set -e
-VERSION="${PUMPOS_VERSION:-1.2.1}"
+VERSION="${PUMPOS_VERSION:-1.2.2}"
 
 chmod 755 /usr/share/calamares/helpers/* /usr/bin/pump /usr/bin/pumpfetch /usr/bin/pump-shell /usr/bin/pumpos-install /usr/bin/pumpos-session /usr/bin/pump-art
 find /etc/skel /usr/share/themes/PumpOS /usr/share/icons/PumpOS /usr/share/backgrounds/pumpos /usr/lib/pumpos -type d -exec chmod 755 {} +
@@ -36,6 +36,7 @@ for size in 16 22 24 32 48 64; do
   for f in "$src"/folder-green.svg "$src"/folder-green-*.svg "$src"/user-green-*.svg; do
     [ -e "$f" ] || continue
     n=$(basename "$f" | sed 's/^folder-green/folder/; s/^user-green/user/')
+    # Papirus (GPL-3) with the two greens changed. See /usr/share/doc/pumpos/THIRD-PARTY.md
     sed 's/#87b158/#4be389/gi; s/#60924b/#1fa855/gi' "$f" > "$out/$n"
   done
   [ -e "$out/folder-public.svg" ] && ln -sf folder-public.svg "$out/folder-publicshare.svg"
@@ -94,7 +95,8 @@ printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgr
 
 # firewall on, nothing may connect in; compressed RAM; software sources for the installed system
 sed -i 's/^ENABLED=.*/ENABLED=yes/' /etc/ufw/ufw.conf
-systemctl enable ufw earlyoom zramswap 2>/dev/null || true
+systemctl enable ufw earlyoom zramswap apt-daily.timer apt-daily-upgrade.timer
+grep -q '^DEFAULT_INPUT_POLICY="DROP"' /etc/default/ufw
 printf 'ALGO=zstd\nPERCENT=50\nPRIORITY=100\n' > /etc/default/zramswap
 
 update-initramfs -u
