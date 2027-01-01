@@ -38,6 +38,8 @@ The top bar is pump.fun's own menu, with live coins under it. Firefox opens on p
 
 ## It speaks trenches
 
+![The More menu](docs/more.png)
+
 | PumpOS says | It means |
 |---|---|
 | Runners, Fresh | trending coins, new launches people are buying |
