@@ -25,7 +25,7 @@ IMAGES = {}    # pictures GeckoTerminal knows and DexScreener does not
 
 
 ONLINE = True    # the shell's "Live prices" switch: off means no request leaves, whoever asks
-AGENT = "PumpOS/1.2.3"
+AGENT = "PumpOS/1.0"
 
 
 class _Careful(urllib.request.HTTPRedirectHandler):
