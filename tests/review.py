@@ -74,6 +74,8 @@ r = levels(full)
 check("a full report is read right", r["Mint more coins"][0] == "No" and r["Freeze wallets"][1] == "down" and r["Dev wallet"][0] == "5.0%" and r["Top 10 wallets"][0] == "11.0%")
 r = levels({**full, "topHolders": [{"owner": "a"}, {"owner": DEV}], "creatorBalance": None, "mintAuthority": ""})
 check("gaps in the holder list show Unknown", {r[k][0] for k in ("Top 10 wallets", "Dev wallet", "Mint more coins")} == {"Unknown"})
+for name, h in (("no owner", {"pct": 1}), ("a negative share", {"owner": "a", "pct": -2}), ("more than everything", {"owner": "a", "pct": 101})):
+    check(f"holder list with {name} shows Unknown", levels({**full, "topHolders": [h]})["Top 10 wallets"][0] == "Unknown")
 try:
     levels({"error": "invalid token mint"})
     check("an error is not a report", False)
@@ -166,6 +168,34 @@ try:
 except OSError:
     check("no answer at all is an error", True)
 f.prices = real_prices
+import http.client  # noqa: E402
+good_web, f._web = f._web, MagicMock()
+f._web.open.side_effect = http.client.IncompleteRead(b"")
+try:
+    f._open("x", 1, 1)
+    check("half an answer is a failed request", False)
+except OSError:
+    check("half an answer is a failed request", True)
+f._web = good_web
+
+# old numbers are never shared as live ones
+told, asked_for = [], []
+s = shell()
+s.tell = lambda *a, **k: told.append(a[0])
+s.window.side_effect = lambda *a, **k: asked_for.append("window") or (_ for _ in ()).throw(SystemError())
+keep_thread, trader.thread = trader.thread, lambda work, done: done(None)
+trader.Trader.callout(s, {"ca": CA, "mc": 5, "image": "", "at": real.monotonic() - 3600})
+check("no callout card from an old price", told and not asked_for)
+trader.thread = keep_thread
+check("a price without a time counts as old", f.stale({}) and not f.stale({"at": real.monotonic()}))
+
+# the clipboard switch, flipped while the text is on its way
+s = shell()
+s.conf["clip"], s.last_ca, looked = False, None, []
+trader.thread = lambda work, done: looked.append(1)
+trader.Trader.seen(s, CA, 1)
+check("no lookup once sniffing is off", not looked)
+trader.thread = keep_thread
 
 # the alarm uses the time a price arrived
 s = shell()
@@ -202,6 +232,13 @@ for url, name, want in (("https://cdn.dexscreener.com/a.png", "a known host", Tr
                         ("https://dexscreener.com.evil.example/a.png", "a lookalike host", False), ("http://cdn.dexscreener.com/a.png", "no encryption", False)):
     check(f"pictures: {name}", f.allowed(url, ui.PIC_HOSTS) == want)
 import urllib.request  # noqa: E402
+f.ONLINE = False
+try:
+    f._Careful().redirect_request(urllib.request.Request("https://a.example/"), None, 302, "", {}, "https://b.example/")
+    check("no redirect is followed once offline", False)
+except OSError:
+    check("no redirect is followed once offline", True)
+f.ONLINE = True
 req = urllib.request.Request("https://cdn.dexscreener.com/a.png")
 req.hosts = ui.PIC_HOSTS
 try:

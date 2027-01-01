@@ -3,21 +3,29 @@
 # (Debian's own version downloads it.) The UEFI one is already in the image;
 # the one for older BIOS computers comes from a package file we ship.
 set -e
-# Another system's boot files can be in the two folders that grub-install writes to. Copy them first,
-# and stop if that fails: nothing of the other system has been changed yet at this point.
+# An older Debian keeps its boot files in the folder that grub-install writes to. Copy it first, and stop
+# if that fails: nothing of the other system has been changed yet at this point.
 keep() {
-  local efi="$CHROOT/boot/efi/EFI" stamp dir
-  stamp=$(date +%Y%m%d-%H%M%S)
-  for dir in debian BOOT; do
-    [ -d "$efi/$dir" ] || continue
-    cp -r "$efi/$dir" "$efi/$dir-before-pumpos-$stamp" && diff -rq "$efi/$dir" "$efi/$dir-before-pumpos-$stamp" ||
-      { echo "can't back up the boot files of the system that is already here (is the EFI partition full?)"; exit 1; }
-  done
+  local efi="$CHROOT/boot/efi/EFI" copy
+  [ -d "$efi/debian" ] || return 0
+  copy="$efi/debian-before-pumpos-$(date +%Y%m%d-%H%M%S)"
+  cp -r "$efi/debian" "$copy" && diff -rq "$efi/debian" "$copy" ||
+    { echo "can't back up the boot files of the system that is already here (is the EFI partition full?)"; exit 1; }
+}
+# EFI/BOOT is where a computer looks when it has forgotten its boot list. If another system has a loader
+# there, it stays. If the place is empty, the signed one goes in, which Secure Boot accepts.
+spare() {
+  local boot="$CHROOT/boot/efi/EFI/BOOT"
+  [ ! -e "$boot/BOOTX64.EFI" ] || return 0
+  mkdir -p "$boot"
+  cp "$CHROOT/usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed" "$boot/grubx64.efi"
+  cp "$CHROOT/usr/lib/shim/mmx64.efi.signed" "$boot/mmx64.efi"
+  cp "$CHROOT/usr/lib/shim/shimx64.efi.signed" "$boot/BOOTX64.EFI"
 }
 CHROOT=$(mount | grep proc | grep calamares | awk '{print $3}' | sed -e "s#/proc##g" | head -1)
 case "$CHROOT" in /tmp/calamares-root-*) ;; *) echo "can't find the new system"; exit 1;; esac
 [ -x "$CHROOT/usr/sbin/update-grub" ] || { echo "the new system is incomplete"; exit 1; }
-keep
+if [ -d /sys/firmware/efi/efivars ]; then keep; spare; fi
 if [ "$(mount | grep "$CHROOT " | cut -c -16)" = "/dev/mapper/luks" ]; then
   # the disk key goes into the start-up image, so only root may read it
   echo "UMASK=0077" > "$CHROOT/etc/initramfs-tools/conf.d/initramfs-permissions"

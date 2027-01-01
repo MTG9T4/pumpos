@@ -85,6 +85,9 @@ ls /usr/share/pumpos/debs/grub-pc_*.deb
 
 # installer: our pictures and words, and an "are you sure?" before it touches a disk
 sed -i 's/^branding:.*/branding: pumpos/; s/^prompt-install:.*/prompt-install: true/' /etc/calamares/settings.conf
+# our helper fills the fallback boot slot, and only when it is empty
+sed -i 's/^installEFIFallback:.*/installEFIFallback: false/' /etc/calamares/modules/bootloader.conf
+grep -qx 'installEFIFallback: false' /etc/calamares/modules/bootloader.conf
 rm -f /etc/xdg/autostart/calamares-desktop-icon.desktop
 for f in /usr/share/applications/calamares-install-debian.desktop /usr/share/applications/calamares.desktop; do
   [ -e "$f" ] && { grep -q '^NoDisplay' "$f" && sed -i 's/^NoDisplay.*/NoDisplay=true/' "$f" || echo 'NoDisplay=true' >> "$f"; }

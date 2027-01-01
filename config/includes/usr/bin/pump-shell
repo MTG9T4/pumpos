@@ -593,26 +593,28 @@ class Shell(Trader, Gtk.Application):
                 lst.select_row(first)
         def changed(*_):
             state["n"] += 1
-            n, q = state["n"], entry.get_text().strip()
+            q = entry.get_text().strip()
+            if state.get("locked"):
+                return
             if not q:
-                if not state.get("warned"):
-                    draw("", self.coins[:6])
-                state["warned"] = False
+                draw("", self.coins[:6])
                 return
             if feed.secret(q):
-                state["warned"] = True
+                # the rest of it may still be coming from the keyboard, so this box takes nothing more
+                state["locked"] = True
+                entry.set_editable(False)
                 entry.set_text("")
-                draw("", [], "That looks like a private key or seed phrase. It was not searched, sent or saved.\nNever paste it anywhere, and clear your clipboard.")
+                draw("", [], "That looks like a private key or seed phrase. It was not searched, sent or saved.\nNever paste it anywhere, and clear your clipboard. Press Esc to start over.")
                 return
             # typing stays on this computer: apps, and coins that are already loaded
             ql = q.lower()
-            near = [c for c in {c["ca"]: c for c in self.coins + self.hot + self.bonds}.values() if ql in c["symbol"].lower() or ql in c["name"].lower()]
+            near = [c for c in {c["ca"]: c for c in self.coins + self.hot + self.bonds}.values() if self.conf["live"] and (ql in c["symbol"].lower() or ql in c["name"].lower())]
             draw(q, near[:4], None, feed.searchable(q) and not feed.is_ca(q) and self.conf["live"])
         def ask(q):
             """Only an explicit Enter or click sends the words to the coin search."""
             state["n"] += 1
             n = state["n"]
-            draw(q, [], "Sniffing out coins\u2026")
+            draw(q, [], "Sniffing out coins\u2026", coins_first=True)
             def got(r):
                 if n == state["n"] and self.modal is m:
                     draw(q, r or [], "No internet. Apps still work." if r is None else (None if r else "No coin found, ser."), coins_first=True)

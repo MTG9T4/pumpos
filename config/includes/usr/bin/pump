@@ -110,7 +110,7 @@ def main(a):
             for c in calls:
                 mc = now.get(c["ca"], {}).get("mc", 0)
                 if not mc or not c.get("mc"):
-                    print(f"  {time.strftime('%d %b %H:%M', time.localtime(c['time']))}  {bold(f'{c['symbol']:<14}')}{feed.usd(c['mc']):>8} \u2192 {dim('no price right now')}")
+                    print(f"  {time.strftime('%d %b %H:%M', time.localtime(c['time']))}  {bold(f'{c['symbol']:<14}')}{feed.usd(c.get('mc')):>8} \u2192 {dim('no price right now')}")
                     continue
                 x = mc / c["mc"] if c["mc"] else 0
                 print(f"  {time.strftime('%d %b %H:%M', time.localtime(c['time']))}  {bold(f'{c['symbol']:<14}')}{feed.usd(c['mc']):>8} \u2192 {feed.usd(mc):<8}{(green if x >= 1 else red)(f'{x:>6.2f}x')}  {dim('banger' if x >= 2 else 'rekt' if x < .5 else 'crabbing')}")

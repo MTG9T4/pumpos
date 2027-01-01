@@ -4,6 +4,7 @@ Reads public, keyless APIs: GeckoTerminal (trending, charts), DexScreener (searc
 RugCheck (coin checks) and Solana's public RPC (what a public wallet address holds).
 They get a coin's address, a search word or a public address. Anything that looks like a private key or
 seed phrase is refused before a request is made. Names come from strangers, so they are cleaned here."""
+import http.client
 import json
 import os
 import re
@@ -30,7 +31,7 @@ AGENT = "PumpOS/1.2.2"
 class _Careful(urllib.request.HTTPRedirectHandler):
     """Follow a redirect only to https, and for pictures only to the same few sites."""
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if not allowed(newurl, getattr(req, "hosts", None)):
+        if not ONLINE or not allowed(newurl, getattr(req, "hosts", None)):
             raise OSError("redirect to another place")
         new = super().redirect_request(req, fp, code, msg, headers, newurl)
         if new is not None:
@@ -49,8 +50,11 @@ def allowed(url, hosts=None):
 def _open(req, limit, timeout):
     if not ONLINE:
         raise OSError("live prices are off")
-    with _web.open(req, timeout=timeout) as r:
-        data = r.read(limit + 1)
+    try:
+        with _web.open(req, timeout=timeout) as r:
+            data = r.read(limit + 1)
+    except http.client.HTTPException as e:    # an answer cut off halfway is a failed request like any other
+        raise OSError("broken answer") from e
     if len(data) > limit:
         raise OSError("answer too large")
     return data
@@ -172,7 +176,7 @@ def trending(n=12):
                 if len(IMAGES) > 2000:
                     IMAGES.clear()
                 IMAGES[ca] = tok["image_url"]
-            out.append({"ca": ca, "name": clean(tok.get("name")), "symbol": clean(tok.get("symbol"), 14),
+            out.append({"at": time.monotonic(), "ca": ca, "name": clean(tok.get("name")), "symbol": clean(tok.get("symbol"), 14),
                         "price": num(a["base_token_price_usd"]), "mc": num(a.get("market_cap_usd") or a.get("fdv_usd")),
                         "change": num(a["price_change_percentage"].get("h1")), "volume": num(a["volume_usd"].get("h1")),
                         "image": tok.get("image_url") or ""})
@@ -239,7 +243,7 @@ def _pair(p):
     t = p.get("baseToken", {})
     if (p.get("quoteToken") or {}).get("address") == WSOL and num(p.get("priceNative")) and num(p.get("priceUsd")):
         SOL["usd"] = num(p["priceUsd"]) / num(p["priceNative"])
-    return {"ca": t.get("address", ""), "name": clean(t.get("name")), "symbol": clean(t.get("symbol"), 14),
+    return {"at": time.monotonic(), "ca": t.get("address", ""), "name": clean(t.get("name")), "symbol": clean(t.get("symbol"), 14),
             "liq": num((p.get("liquidity") or {}).get("usd")), "liq_known": isinstance((p.get("liquidity") or {}).get("usd"), (int, float)), "price": num(p.get("priceUsd")),
             "mc": num(p.get("marketCap") or p.get("fdv")), "change": num((p.get("priceChange") or {}).get("h1")),
             "volume": num((p.get("volume") or {}).get("h1")), "image": (p.get("info") or {}).get("imageUrl") or IMAGES.get(t.get("address"), ""),
@@ -275,11 +279,16 @@ def prices_all(cas):
     for k in range(0, len(cas), 30):
         try:
             got.update(prices(set(cas[k:k + 30])))
-        except (OSError, ValueError):
+        except Exception:    # no answer, half an answer or nonsense
             failed += len(cas[k:k + 30])
     if cas and failed == len(cas):
         raise OSError("no prices")
     return got, failed
+
+
+def stale(c, limit=60):
+    """Is this price too old to show or share as the current one?"""
+    return time.monotonic() - c.get("at", -1e9) > limit
 
 
 def checks(ca):
@@ -303,7 +312,7 @@ def checks(ca):
     for h in j.get("topHolders") or []:
         if h.get("owner") not in pools and h.get("address") not in pools:
             who = h.get("owner") or h.get("address")
-            whole = whole and real(h.get("pct"))
+            whole = whole and bool(who) and real(h.get("pct")) and 0 <= h["pct"] <= 100
             wallets[who] = wallets.get(who, 0) + num(h.get("pct"))
     if wallets and whole:
         top10 = sum(sorted(wallets.values(), reverse=True)[:10])
@@ -314,7 +323,7 @@ def checks(ca):
     supply = num((j.get("token") or {}).get("supply"))
     dev = None
     if j.get("creator"):
-        if real(j.get("creatorBalance")) and supply > 0:
+        if real(j.get("creatorBalance")) and 0 <= j["creatorBalance"] <= supply and supply > 0:
             dev = j["creatorBalance"] / supply * 100
         if whole and j["creator"] in wallets:
             dev = max(dev or 0, wallets[j["creator"]])

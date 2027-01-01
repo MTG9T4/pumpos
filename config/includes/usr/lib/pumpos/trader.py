@@ -58,6 +58,8 @@ class Trader:
             self.clip.request_text(lambda _c, text: self.seen(text, mine) if mine == self.clips else None)
 
     def seen(self, text, mine):
+        if not (self.conf["clip"] and self.conf["live"]):
+            return    # switched off while the text was on its way
         ca = feed.find_ca(text or "")
         if not ca or ca == getattr(self, "own", None):
             self.own = None
@@ -153,14 +155,17 @@ class Trader:
             name.set_text(c["name"] or c["symbol"])
             sym.set_text(c["symbol"])
             mc.set_text(feed.usd(c["mc"]))
-            ch.set_text(f"{feed.pct(c['change'])} 1h")
+            old = feed.stale(c, 90)
+            ch.set_text("old price" if old else f"{feed.pct(c['change'])} 1h")
             ctx = ch.get_style_context()
             ctx.remove_class("down")
             ctx.remove_class("up")
-            ctx.add_class("up" if c["change"] >= 0 else "down")
+            if not old:
+                ctx.add_class("up" if c["change"] >= 0 else "down")
             if c["image"]:
                 coin_pic(c["image"], 52, im)
-            deeper(c)
+            if not old:
+                deeper(c)
 
         def checked(r):
             if self.modal is not m:
@@ -215,7 +220,7 @@ class Trader:
         else:
             self.reveal(m, x, y)
         if self.conf["live"]:
-            if not c or "pair" not in c:
+            if not c or "pair" not in c or feed.stale(c):
                 thread(lambda: feed.prices({ca}).get(ca), lambda r: fill(r and {**r, "image": r["image"] or (state["c"] or {}).get("image", "")}))
             thread(lambda: feed.checks(ca), checked)
         else:
@@ -492,9 +497,10 @@ class Trader:
                 continue
             try:
                 ws = websocket.create_connection(LIVE_WS, timeout=90)
-                ws.send(json.dumps({"method": "subscribeMigration"}))
-                ws.send(json.dumps({"method": "subscribeNewToken"}))
                 wait, self.ws = 5, ws    # the switch closes it at once
+                for what in ("subscribeMigration", "subscribeNewToken"):
+                    if self.conf["live"]:
+                        ws.send(json.dumps({"method": what}))
                 while self.conf["live"]:
                     try:
                         raw = ws.recv()
@@ -535,7 +541,7 @@ class Trader:
                     continue    # its age isn't known yet
                 if time.time() - c["born"] < 1800:
                     GLib.idle_add(lambda: (self.bonded(c), False)[1])
-                return
+                    return
 
     def bonded(self, c):
         if not self.conf["live"] or any(b["ca"] == c["ca"] for b in self.bonds):
@@ -570,6 +576,15 @@ class Trader:
             self.open_search()
 
     def callout(self, c):
+        """Only from a price that is current: the card says it is live, and the first call is your record."""
+        if feed.stale(c):
+            def fresh(r):
+                if r and r["mc"]:
+                    self.callout({**r, "image": r["image"] or c.get("image", "")})
+                else:
+                    self.tell("No live price right now", "A callout needs one. Check Live prices under More, or try again.", c["ca"])
+            thread(lambda: feed.prices({c["ca"]}).get(c["ca"]), fresh)
+            return
         m, box = self.window("callout", 640, 10)
         box.set_spacing(12)
         title = lab(f"Callout: {c['symbol']}", "big")
