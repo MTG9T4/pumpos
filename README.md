@@ -2,7 +2,7 @@
 
 <img src="docs/logo.svg" width="96" alt="The PumpOS logo: a power button with a capsule for its bar">
 
-# PumpOS 1.0
+# PumpOS 1.1
 
 ### The first operating system built for pump.fun
 
@@ -60,7 +60,7 @@ It's a second pair of eyes, not a shield: [what the alarm can and can't do](#wha
 
 ### Fresh launches and live bonds
 
-PumpOS listens to pump.fun launches all day. The Fresh tab shows up to eight that people are buying right now, with their age and how far they are on the curve. When a coin bonds, you get a ping with a button that opens it.
+PumpOS listens to pump.fun launches all day. The Fresh tab shows up to eight that people are buying right now, with their age and how far they are on the curve. When a coin bonds, you get a ping with a button that opens it. Coins that crashed right after bonding stay quiet.
 
 ### Callouts that look like callouts
 

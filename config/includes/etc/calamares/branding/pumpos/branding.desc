@@ -8,10 +8,10 @@ windowPlacement: center
 strings:
     productName:         PumpOS
     shortProductName:    PumpOS
-    version:             1.0
-    shortVersion:        1.0
-    versionedName:       PumpOS 1.0
-    shortVersionedName:  PumpOS 1.0
+    version:             1.1
+    shortVersion:        1.1
+    versionedName:       PumpOS 1.1
+    shortVersionedName:  PumpOS 1.1
     # Secure Boot's signed GRUB looks in EFI/debian, so this name stays
     bootloaderEntryName: Debian
     productUrl:          https://github.com/MTG9T4/pumpos

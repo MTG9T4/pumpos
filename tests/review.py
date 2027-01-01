@@ -260,9 +260,19 @@ trader.GLib = MagicMock(timeout_add=lambda ms, fn: waits.append(ms))
 s = shell()
 s.bonds, s.last_bond = [], -10
 for i in range(3):
-    trader.Trader.bonded(s, {"ca": str(i)})
+    trader.Trader.bonded(s, {"ca": str(i), "mc": 30000, "sol": 480})
     clock[0] += .005
 check("three bonds at once come ten seconds apart", waits[0] == 1 and 9900 < waits[1] < 10001 and 19900 < waits[2] < 20001)
+
+# a coin that crashed right after bonding gets no "LFG". Real cases from 2027-01-01
+for name, c, ping in (("bonded and holding", {"mc": 30300, "sol": 496}, True), ("sold off to $240", {"mc": 240, "sol": 3.9}, False), ("down to $6.2K", {"mc": 6230, "sol": 102}, False),
+                      ("paired with another coin, holding", {"mc": 41000, "sol": 0}, True), ("paired with another coin, crashed", {"mc": 191, "sol": 0}, False)):
+    waits.clear()
+    s = shell()
+    s.bonds, s.last_bond = [], -10
+    trader.Trader.bonded(s, {"ca": name, **c})
+    note = trader.Trader.bonded_coins(s)[0]["note"]
+    check(f"bond alert: {name}", bool(waits) == ping and ("crashed" in note) != ping)
 
 # a callout card is really drawn, with and without a line, for a first and a later call
 if os.path.exists("/usr/share/fonts/truetype/geist/Geist-Bold.ttf") and os.path.exists("/usr/share/pumpos/capsule.png"):

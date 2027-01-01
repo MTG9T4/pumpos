@@ -258,7 +258,7 @@ class Trader:
 
     def bonded_coins(self):
         """These keep the number from the moment they bonded, so they say so."""
-        return [{**b, "note": "when it bonded"} for b in self.bonds]
+        return [{**b, "note": "bonded, then crashed" if feed.crashed(b) else "when it bonded"} for b in self.bonds]
 
     # ---- watchlist
     def watch_coins(self):
@@ -556,7 +556,7 @@ class Trader:
         self.bonds = [c] + [b for b in self.bonds if b["ca"] != c["ca"]][:19]
         if self.tab == "Bonded":
             self.fill_card()
-        if self.conf["bonded"]:
+        if self.conf["bonded"] and not feed.crashed(c):    # no "LFG" for a coin that is already over
             # several at once come one after the other, ten seconds apart
             now = time.monotonic()
             self.last_bond = max(now, self.last_bond + 10)

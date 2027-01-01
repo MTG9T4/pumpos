@@ -25,7 +25,7 @@ IMAGES = {}    # pictures GeckoTerminal knows and DexScreener does not
 
 
 ONLINE = True    # the shell's "Live prices" switch: off means no request leaves, whoever asks
-AGENT = "PumpOS/1.0"
+AGENT = "PumpOS/1.1"
 
 
 class _Careful(urllib.request.HTTPRedirectHandler):
@@ -258,6 +258,14 @@ def curve(c):
     if c.get("dex") != "pumpfun" or not c.get("sol"):
         return None
     return max(0.0, min(99.0, ((c["sol"] * 32.19) ** .5 - 30) / 85 * 100))
+
+
+BONDS_AT = 115 ** 2 / 32.19    # market cap in SOL at the end of the curve
+
+
+def crashed(c):
+    """Has a coin that just bonded already lost more than half of what it bonded at? Plenty are sold off within seconds."""
+    return c["sol"] < BONDS_AT / 2 if c.get("sol") else c["mc"] < 10_000
 
 
 def prices(cas):
