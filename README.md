@@ -12,11 +12,11 @@ PumpOS is a fan project. It is not made, endorsed or reviewed by pump.fun. All a
 
 ![A copied contract address opens the coin](docs/copied-ca.png)
 
-The panel also shows the last hour's chart, how far the coin is along the bonding curve, and what you hold of it. If other coins use the same ticker, it says whether you copied the busiest one or a copycat.
+The panel also shows the last hour's chart, how far the coin is along the bonding curve, and what you hold of it. If other coins use the same ticker, it says whether you copied the main one or what might be a vamp.
 
 **Your bags, and an alarm.** Paste a public wallet address in the Bags tab. You see what each coin is worth now. If a coin you hold or watch loses 40% of the money in its pool, or half its price, within three minutes, an alert stays on screen until you close it. PumpOS checks every 10 seconds, so a faster rug can still beat it.
 
-**New launches that catch on.** PumpOS watches every launch and lists only the ones people are buying, with their age and place on the curve.
+**Fresh launches.** PumpOS watches every launch and the Fresh tab lists only the ones people are buying, with their age and place on the curve.
 
 **Bonding alerts.** A notification when a coin bonds, with a button that opens it. The last ones stay in the Bonded tab.
 
@@ -36,15 +36,31 @@ The panel also shows the last hour's chart, how far the coin is along the bondin
 
 The top bar is pump.fun's own menu, with live coins under it. Firefox opens on pump.fun, and so does every new tab.
 
+## It speaks trenches
+
+| PumpOS says | It means |
+|---|---|
+| Runners, Fresh | trending coins, new launches people are buying |
+| Might be a vamp | a busier coin has the same ticker |
+| Ape page | the coin's page on pump.fun. Nothing is bought until you buy it there |
+| Is getting jeeted | the price is falling fast |
+| Might be a rug | the money is leaving the pool |
+| Fade | stop watching a coin |
+| AFK, Jeet out, Touch grass | lock, log out, shut down |
+
+The safety checks, the wallet warnings and the installer stay in plain words.
+
 ## In the terminal
 
 ```
-pump trending        pump.fun coins people are trading this hour
-pump coin <CA>       price, market cap and safety checks
+pump runners         coins people are aping this hour
+pump dyor <CA>       price, market cap and safety checks
+pump vamps <ticker>  every coin using that ticker, busiest first
 pump bags <address>  what a public wallet address holds
-pump calls           your callouts and how each one did
+pump calls           your callouts: bangers and rekts
 pump get <app>       install software
-pump dump <app>      remove software
+pump jeet <app>      remove software
+pump cook            update the whole system
 ```
 
 ## Keys

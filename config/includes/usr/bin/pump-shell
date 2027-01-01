@@ -200,7 +200,7 @@ class Shell(Trader, Gtk.Application):
         bar.pack_end(mid(btn(icon("list-add-symbolic", 16), "round", lambda: web("create"), "Create a coin on pump.fun")), False, False, 6)
         tick = Gtk.Box(name="ticker")
         tick.set_size_request(-1, TICK_H)
-        self.tag = lab("Trending 1h", "tag")
+        self.tag = lab("Runners 1h", "tag")
         tick.pack_start(self.tag, False, False, 0)
         self.view = Gtk.ScrolledWindow()
         self.view.set_policy(Gtk.PolicyType.EXTERNAL, Gtk.PolicyType.NEVER)
@@ -267,7 +267,7 @@ class Shell(Trader, Gtk.Application):
             self.coins = []
         if self.misses and not self.coins and self.conf["live"]:
             GLib.timeout_add_seconds(8, lambda: (thread(feed.trending, lambda c: c and self.got(c)), False)[1])
-        self.tag.set_text("Trending 1h" if self.coins else ("Live prices are off" if not self.conf["live"] else "Waiting for internet"))
+        self.tag.set_text("Runners 1h" if self.coins else ("Live prices are off, ser" if not self.conf["live"] else "Waiting on internet, ser"))
         self.fill_ticker()
         self.fill_card()
 
@@ -307,12 +307,12 @@ class Shell(Trader, Gtk.Application):
         rounded(w)
         col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, name="card")
         head = Gtk.Box()
-        head.pack_start(lab("What's happening", "title"), True, True, 0)
+        head.pack_start(lab("The trenches", "title"), True, True, 0)
         head.pack_end(btn("View all \u2192", "link", lambda: web("explore")), False, False, 0)
         head.set_border_width(12)
-        self.tabs, self.tab = Gtk.Box(), "Trending"
+        self.tabs, self.tab = Gtk.Box(), "Runners"
         self.tabs.set_margin_start(14)
-        for t in ("Trending", "New", "Bonded", "Watch", "Bags"):
+        for t in ("Runners", "Fresh", "Bonded", "Watch", "Bags"):
             b = btn(t, "tab", lambda t=t: self.pick_tab(t))
             b.name_ = t
             self.tabs.pack_start(b, False, False, 0)
@@ -347,13 +347,13 @@ class Shell(Trader, Gtk.Application):
             ctx.add_class("on") if t.name_ == self.tab else ctx.remove_class("on")
         for k in self.rows.get_children():
             k.destroy()
-        coins, hint = {"Trending": (self.coins[:6], "Waiting for internet"),
-                       "Bonded": (self.bonds[:6], "Coins show up here the moment they bond."),
-                       "New": (self.hot, "Listening for launches. The ones catching on show up here within a few minutes."),
-                       "Watch": (self.watch_coins()[:8], "Copy any CA and press Watch."),
-                       "Bags": ((self.bag or {}).get("coins", [])[:8], self.bag_state or ("No coins worth $1 or more here." if self.bag else "See what you hold, live, with an alarm if a coin gets dumped."))}[self.tab]
+        coins, hint = {"Runners": (self.coins[:6], "Waiting on internet, ser"),
+                       "Bonded": (self.bonds[:6], "Nothing yet. Coins land here right after they bond."),
+                       "Fresh": (self.hot, "Sniffing every launch. The ones getting aped show up here in a few minutes."),
+                       "Watch": (self.watch_coins()[:8], "Copy any CA and hit Watch. Don't fumble it."),
+                       "Bags": ((self.bag or {}).get("coins", [])[:8], self.bag_state or ("No bags worth $1 or more. Pain." if self.bag else "See your bags live, with an alarm if one gets jeeted or rugged."))}[self.tab]
         if not self.conf["live"]:
-            coins, hint = [], "Live prices are off."
+            coins, hint = [], "Live prices are off, ser. Turn them on under More."
         for c in coins:
             r = Gtk.ListBoxRow()
             r.ca, r.coin = c["ca"], c
@@ -366,7 +366,7 @@ class Shell(Trader, Gtk.Application):
         self.bagbar.set_visible(bags)
         if bags:
             b = self.bag
-            self.total.set_text(f"{feed.usd(sum(c['value'] for c in b['coins']))} in coins, {b['sol']:.2f} SOL" if b else "")
+            self.total.set_text(f"{feed.usd(sum(c['value'] for c in b['coins']))} in bags, {b['sol']:.2f} SOL" if b else "")
             self.addb.get_child().set_text("Wallets" if self.wallets else "Add wallet")
         self.show_card()
 
@@ -422,17 +422,20 @@ class Shell(Trader, Gtk.Application):
         for b, (name, path) in zip(self.nav, NAV):
             if not b.get_visible():
                 add(name, lambda p=path: web(p))
+        onoff = lambda text, key: f"{text}: {'on' if self.conf[key] else 'off'}"
         add("Deck", lambda: web("deck"))
         add("My calls", self.open_calls)
-        add("My wallets", self.ask_wallet)
-        add("Terminal", lambda: run("xfce4-terminal"))
+        add("My bags", self.ask_wallet)
+        add("Terminal (dev mode)", lambda: run("xfce4-terminal"))
         add("Settings", lambda: run("xfce4-settings-manager"))
-        add("Hide coin card" if self.conf["card"] else "Show coin card", lambda: self.flip("card"))
-        add("Stop reading copied CAs" if self.conf["clip"] else "Read copied CAs", lambda: self.flip("clip"))
-        add("Turn bonding alerts off" if self.conf["bonded"] else "Turn bonding alerts on", lambda: self.flip("bonded"))
-        add("Don't keep the browser ready" if self.conf["warm"] else "Keep the browser ready", lambda: self.flip("warm"))
-        add("Turn live prices off" if self.conf["live"] else "Turn live prices on", lambda: self.flip("live"))
-        add("About PumpOS", lambda: run("xfce4-terminal", "--hold", "-x", "pumpfetch"))
+        add(onoff("Trenches card", "card"), lambda: self.flip("card"))
+        add(onoff("Sniff copied CAs", "clip"), lambda: self.flip("clip"))
+        add(onoff("Ping me on bonds", "bonded"), lambda: self.flip("bonded"))
+        add(onoff("Browser locked in", "warm"), lambda: self.flip("warm"))
+        add(onoff("Live prices", "live"), lambda: self.flip("live"))
+        add("About PumpOS, ser", lambda: run("xfce4-terminal", "--hold", "-x", "pumpfetch"))
+        add("Jeet out (log out)", lambda: run("xfce4-session-logout"))
+        add("Touch grass (shut down)", lambda: run("xfce4-session-logout"))
         a = self.more.get_allocation()
         self.reveal(m, self.geo.x + a.x, self.geo.y + BAR_H)
 
@@ -499,12 +502,12 @@ class Shell(Trader, Gtk.Application):
         sc.add(flow)
         foot = Gtk.Box(spacing=8)
         foot.get_style_context().add_class("foot")
-        for text, argv in (("Lock", ["xflock4"]), ("Log out", ["xfce4-session-logout", "--logout"]),
-                           ("Shut down", ["xfce4-session-logout"])):
+        for text, argv in (("AFK (lock)", ["xflock4"]), ("Jeet out (log out)", ["xfce4-session-logout", "--logout"]),
+                           ("Touch grass (shut down)", ["xfce4-session-logout"])):
             b = btn(text, "ghost", lambda argv=argv: (self.close(), run(*argv)))
             b.set_margin_top(12)
             b.set_margin_bottom(12)
-            if text == "Lock":
+            if argv == ["xflock4"]:
                 b.set_margin_start(18)
             foot.pack_start(b, False, False, 0)
         if os.path.exists("/usr/share/applications/pumpos-install.desktop") and os.path.isdir("/run/live"):
@@ -566,13 +569,13 @@ class Shell(Trader, Gtk.Application):
                     for a in hits[:4]:
                         add(simple(a.get_icon() or Gio.ThemedIcon.new("application-x-executable"), a.title, a.get_description() or ""), lambda a=a: self.launch(a))
             if coins:
-                head("Coins" if q else "Trending now")
+                head("Coins" if q else "Running now")
                 for c in coins:
                     add(coin_row(c), lambda c=c: self.coin_panel(c["ca"], c))
             if ca:
                 head("Contract")
-                add(simple(icon("pumpos", 32), "Check this coin", q), lambda: self.coin_panel(q))
-                add(simple(icon("pumpos", 32), "Open it on pump.fun", q), lambda: web(feed.coin_url(q)))
+                add(simple(icon("pumpos", 32), "DYOR on this coin", q), lambda: self.coin_panel(q))
+                add(simple(icon("pumpos", 32), "Ape page on pump.fun", q), lambda: web(feed.coin_url(q)))
             if note:
                 head(note)
             lst.show_all()
@@ -586,14 +589,14 @@ class Shell(Trader, Gtk.Application):
                 draw("", self.coins[:6])
                 return
             ask = len(q) >= 2 and self.conf["live"]
-            draw(q, [], "Searching coins\u2026" if ask else None)
+            draw(q, [], "Sniffing out coins\u2026" if ask else None)
             if not ask:
                 return
             def later():
                 if n == state["n"] and self.modal is m:
                     def got(r):
                         if n == state["n"] and self.modal is m:
-                            draw(q, r or [], "No internet. Apps still work." if r is None else (None if r else "No coin found."))
+                            draw(q, r or [], "No internet. Apps still work." if r is None else (None if r else "No coin found, ser."))
                     thread(lambda: feed.search(q), got)
                 return False
             GLib.timeout_add(350, later)

@@ -24,7 +24,7 @@ IMAGES = {}    # pictures GeckoTerminal knows and DexScreener does not
 def get(url, limit=4_000_000):
     if not url.startswith("https://"):
         raise ValueError("https only")
-    req = urllib.request.Request(url, headers={"User-Agent": "PumpOS/1.0", "Accept": "application/json"})
+    req = urllib.request.Request(url, headers={"User-Agent": "PumpOS/1.2", "Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=12) as r:
         return r.read(limit)
 
@@ -215,17 +215,21 @@ def checks(ca):
 
 
 def twins(c):
-    """Other live coins with the same ticker. Returns (how many, the busiest one that beats c, or None).
-    Ranked by a day's trading, because an empty pool can show any market cap."""
+    """Other live coins with the same ticker. Returns (how many, the busiest one that beats c, or None)."""
+    rest = [o for o in vamps(c["symbol"]) if o["ca"] != c["ca"]]
+    return len(rest), rest[0] if rest and rest[0]["day"] > c.get("day", 0) * 1.5 else None
+
+
+def vamps(symbol):
+    """Every live coin using a ticker, busiest first. Ranked by a day's trading, because an
+    empty pool can show any market cap."""
     best = {}
-    for p in json.loads(get(f"{DEXS}/latest/dex/search?q={urllib.parse.quote(c['symbol'])}")).get("pairs") or []:
+    for p in json.loads(get(f"{DEXS}/latest/dex/search?q={urllib.parse.quote(symbol)}")).get("pairs") or []:
         o = _pair(p)
-        if p.get("chainId") == "solana" and CA.match(o["ca"]) and o["symbol"].lower() == c["symbol"].lower() and o["liq"] >= 1000 and o["day"] >= 500:
+        if p.get("chainId") == "solana" and CA.match(o["ca"]) and o["symbol"].lower() == symbol.lower() and o["liq"] >= 1000 and o["day"] >= 500:
             if o["ca"] not in best or best[o["ca"]]["day"] < o["day"]:
                 best[o["ca"]] = o
-    best.pop(c["ca"], None)
-    top = max(best.values(), key=lambda o: o["day"], default=None)
-    return len(best), top if top and top["day"] > c.get("day", 0) * 1.5 else None
+    return sorted(best.values(), key=lambda o: -o["day"])
 
 
 def chart(pair):
@@ -242,7 +246,7 @@ TOKEN_PROGRAMS = ("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", "TokenkegQfeZyi
 
 def _rpc(method, params):
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode()
-    req = urllib.request.Request(RPC, body, {"Content-Type": "application/json", "User-Agent": "PumpOS/1.1"})
+    req = urllib.request.Request(RPC, body, {"Content-Type": "application/json", "User-Agent": "PumpOS/1.2"})
     with urllib.request.urlopen(req, timeout=15) as r:
         j = json.loads(r.read(20_000_000))
     if "result" not in j:

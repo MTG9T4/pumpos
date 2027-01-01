@@ -13,23 +13,30 @@ TTY = sys.stdout.isatty()
 col = lambda code, s: f"\033[{code}m{s}\033[0m" if TTY else s
 green, red, yellow, dim, bold = (lambda s, c=c: col(c, s) for c in ("38;2;102;255;153", "38;2;255;102;128", "38;2;255;230;102", "38;2;145;150;161", "1"))
 
-HELP = f"""{bold(green('pump'))}  coins and software from the terminal
+HELP = f"""{bold(green('pump'))}  the trenches from your terminal
 
-  pump trending            pump.fun coins people are trading this hour
+  pump runners             coins people are aping this hour
   pump search <word>       find a coin by name or ticker
-  pump coin <CA>           price, market cap and safety checks for one coin
+  pump dyor <CA>           price, market cap and safety checks for one coin
+  pump vamps <ticker>      every coin using that ticker, busiest first
   pump bags [address]      what a public wallet address holds
-  pump calls               your callouts and how each one did
-  pump open [CA]           open pump.fun, or one coin on it
+  pump calls               your callouts: bangers and rekts
+  pump ape [CA]            open pump.fun, or one coin's page (you buy there)
+
   pump get <app>           install software
-  pump dump <app>          remove software
-  pump update              update the whole system
-  pump fetch               show this computer
+  pump jeet <app>          remove software
+  pump cook                update the whole system
+  pump gm                  show this computer
+
+  The old words still work: trending, coin, open, dump, update, fetch.
 """
+
+# slang first, then the plain word the code below uses
+SLANG = {"runners": "trending", "dyor": "coin", "ape": "open", "jeet": "dump", "cook": "update", "gm": "fetch", "vamp": "vamps", "bag": "bags"}
 
 
 def fail(msg):
-    print(red(msg), file=sys.stderr)
+    print(red(f"ngmi. {msg}"), file=sys.stderr)
     return 1
 
 
@@ -46,6 +53,7 @@ def apt(*args):
 
 def main(a):
     cmd, rest = (a[0] if a else "help"), a[1:]
+    cmd = SLANG.get(cmd, cmd)
     try:
         if cmd in ("trending", "top"):
             table(feed.trending())
@@ -69,8 +77,14 @@ def main(a):
                 for k, v, level in feed.checks(c["ca"])["rows"]:
                     print(f"  {dim(f'{k:<18}')}{ {'up': green, 'down': red}.get(level, yellow)(v)}")
             except (OSError, ValueError):
-                print(dim("  Checks are not available right now."))
+                print(dim("  Checks are down right now. Careful, ser."))
             print(f"\n  {feed.coin_url(c['ca'])}\n")
+        elif cmd == "vamps" and rest:
+            hits = feed.vamps(rest[0].lstrip("$")) or feed.vamps(rest[0])
+            if not hits:
+                return fail("No live coin uses that ticker.")
+            table(hits[:15])
+            print(dim("\n  Busiest first. The top one is usually the real one, not always. DYOR."))
         elif cmd == "bags":
             mine = rest[:1] or feed.load("wallets.json", [])
             if not mine:
@@ -80,16 +94,16 @@ def main(a):
             b = feed.bags(mine)
             for c in b["coins"][:25]:
                 print(f"  {bold(f'{c['symbol']:<15}')}{feed.usd(c['value']):>9}{(green if c['change'] >= 0 else red)(f'{feed.pct(c['change']):>10}')}  {dim(c['ca'])}")
-            print(f"\n  {feed.usd(sum(c['value'] for c in b['coins']))} in coins, {b['sol']:.2f} SOL\n")
+            print(f"\n  {feed.usd(sum(c['value'] for c in b['coins']))} in bags, {b['sol']:.2f} SOL\n")
         elif cmd == "calls":
             calls = feed.load("calls.json", [])
             if not calls:
-                return fail("No callouts yet. Copy a CA and press Callout.")
+                return fail("No callouts yet. Copy a CA and hit Callout.")
             now = feed.prices({c["ca"] for c in calls[-30:]})
             for c in calls[-30:]:
                 mc = now.get(c["ca"], {}).get("mc", 0)
                 x = mc / c["mc"] if c["mc"] else 0
-                print(f"  {time.strftime('%d %b %H:%M', time.localtime(c['time']))}  {bold(f'{c['symbol']:<14}')}{feed.usd(c['mc']):>8} \u2192 {feed.usd(mc):<8}{(green if x >= 1 else red)(f'{x:.2f}x'):>8}")
+                print(f"  {time.strftime('%d %b %H:%M', time.localtime(c['time']))}  {bold(f'{c['symbol']:<14}')}{feed.usd(c['mc']):>8} \u2192 {feed.usd(mc):<8}{(green if x >= 1 else red)(f'{x:>6.2f}x')}  {dim('banger' if x >= 2 else 'rekt' if x < .5 else 'crabbing')}")
         elif cmd == "open":
             if rest and not feed.is_ca(rest[0]):
                 return fail("That is not a contract address.")

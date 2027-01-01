@@ -295,8 +295,8 @@ def slide(n, title, sub, art):
         f'<text x="60" y="325" font-size="21" fill="{DIM}">{sub}</text></g>', 900, 460, 900)
 slide(1, ("Your computer", "is bonding."), "PumpOS is being copied to your disk.", pill(700, 220, 300, 130, 45, "s"))
 bars = "".join(f'<rect x="{600 + i * 34}" y="{360 - h}" width="20" height="{h}" rx="5" fill="{RED if i in (2, 5) else GREEN}"/>' for i, h in enumerate((60, 95, 70, 130, 175, 140, 220, 270)))
-slide(2, ("The ticker", "never sleeps."), "Live coins sit under the top bar, all day.", bars)
-slide(3, ("Press Super.", "Paste a CA."), "One search box for apps, coins and contracts.",
+slide(2, ("Runners on screen", "all day."), "Live coins sit under the top bar. No tab needed.", bars)
+slide(3, ("Press Super.", "Paste a CA."), "DYOR in one second, before you ape.",
       f'<rect x="560" y="180" width="280" height="64" rx="16" fill="{MUTED}" stroke="{LINE}" stroke-width="2"/><circle cx="596" cy="210" r="10" fill="none" stroke="{DIM}" stroke-width="4"/><path d="M604 218l8 8" stroke="{DIM}" stroke-width="4" stroke-linecap="round"/><text x="628" y="219" font-family="Geist" font-size="20" fill="{DIM}">Search anything</text>')
 svg(f"{B}/logo", LOGO, 256, 256, 256)
 

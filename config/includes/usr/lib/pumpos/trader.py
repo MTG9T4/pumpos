@@ -75,7 +75,7 @@ class Trader:
             getattr(top, f"set_margin_{side}")(16)
         im = Gtk.Image()
         coin_pic((c or {}).get("image", ""), 52, im)
-        name, sym = lab((c or {}).get("name") or "Loading\u2026", "big", width=20), lab("", "mid")
+        name, sym = lab((c or {}).get("name") or "Cooking\u2026", "big", width=20), lab("", "mid")
         names = pack(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2), name, sym)
         mc, ch = lab("", "big", xalign=1), lab("", "up", xalign=1)
         nums = pack(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2), mc, ch)
@@ -86,7 +86,7 @@ class Trader:
         facts.get_style_context().add_class("box")
         facts.set_margin_start(16)
         facts.set_margin_end(16)
-        pack(facts, lab("Checking\u2026", "small", "dim"))
+        pack(facts, lab("Doing your DYOR\u2026", "small", "dim"))
         state = {"c": c, "deep": False}
         line = Gtk.Box()
         line.set_margin_start(16)
@@ -115,7 +115,7 @@ class Trader:
                 fact("Bonding curve", f"{done:.0f}%", "up" if done >= 50 else "mid")
             mine = next((b for b in (self.bag or {}).get("coins", []) if b["ca"] == ca), None)
             if mine:
-                fact("You hold", feed.usd(mine["value"]), "sym")
+                fact("Your bag", feed.usd(mine["value"]), "sym")
             def drawn(pts):
                 if pts and len(pts) > 4 and self.modal is m:
                     line.pack_start(spark(pts, W - 34, 64), True, True, 0)
@@ -126,16 +126,16 @@ class Trader:
                     return
                 n, top = r
                 if top:
-                    fact("Same ticker", f"A busier one exists, {feed.usd(top['mc'])} \u2192", "warn", lambda: self.coin_panel(top["ca"], top))
+                    fact("Might be a vamp", f"Busier one at {feed.usd(top['mc'])} \u2192", "warn", lambda: self.coin_panel(top["ca"], top))
                 elif n:
-                    fact("Same ticker", f"{n} other{'s' if n > 1 else ''}, this is the busiest", "up")
+                    fact("Vamps", f"{n} found, this is the main one", "up")
             thread(lambda: feed.chart(c["pair"]), drawn)
             thread(lambda: feed.twins(c), same)
 
         def fill(c):
             if not c or self.modal is not m:
                 if self.modal is m and not state["c"]:
-                    name.set_text("No trades yet")
+                    name.set_text("No trades found, ser")
                     sym.set_text(f"{ca[:6]}\u2026{ca[-6:]}")
                 return
             state["c"] = c
@@ -157,7 +157,7 @@ class Trader:
             for k in facts.get_children():
                 k.destroy()
             if not r:
-                pack(facts, lab("Checks are not available right now.", "small", "dim"))
+                pack(facts, lab("Checks are down right now. Careful, ser.", "small", "dim"))
             else:
                 if not state["c"] and r["name"]:
                     name.set_text(r["name"])
@@ -170,13 +170,13 @@ class Trader:
 
         def need(fn):
             return lambda: state["c"] and fn(state["c"])
-        big = btn("Open on pump.fun", "green", lambda: (self.close(), web(feed.coin_url(ca))), "Super+B")
+        big = btn("Ape page on pump.fun", "green", lambda: (self.close(), web(feed.coin_url(ca))), "Opens the coin page. Nothing is bought until you buy it there. Super+B")
         big.set_margin_start(16)
         big.set_margin_end(16)
         acts = Gtk.Box(spacing=8, homogeneous=True)
         for side in ("start", "end", "bottom"):
             getattr(acts, f"set_margin_{side}")(16)
-        for text, fn in (("Unwatch" if ca in self.watch else "Watch", need(self.toggle_watch)), ("Callout", need(self.callout)),
+        for text, fn in (("Fade" if ca in self.watch else "Watch", need(self.toggle_watch)), ("Callout", need(self.callout)),
                          ("Pin", need(self.pin)), ("Copy", lambda: self.copy(ca))):
             acts.pack_start(btn(text, "ghost", fn), True, True, 0)
         pack(box, top, line, facts, extra, big, acts)
@@ -222,7 +222,7 @@ class Trader:
             if pb:
                 n.set_image_from_pixbuf(pb)
             n.add_action("default", "Open", lambda *_: self.coin_panel(ca))
-            n.add_action("open", "Open on pump.fun", lambda *_: web(feed.coin_url(ca)))
+            n.add_action("open", "Ape page", lambda *_: web(feed.coin_url(ca)))
             n.set_timeout(0 if urgent else 9000)
             if urgent:
                 n.set_urgency(Notify.Urgency.CRITICAL)
@@ -255,8 +255,8 @@ class Trader:
     def ask_goal(self, w):
         m, box = self.window("goal", 380, 10)
         box.set_spacing(10)
-        for k in (lab(f"Watching {w['symbol']}", "big"),
-                  lab(f"You get an alert each time it moves {MOVE:.0%}. Want one at a market cap too?", "small", "mid")):
+        for k in (lab(f"Stalking {w['symbol']}", "big"),
+                  lab(f"You get a ping every time it moves {MOVE:.0%}. Want one at a market cap too?", "small", "mid")):
             k.set_line_wrap(True)
             k.set_max_width_chars(44)
             k.set_margin_start(16)
@@ -277,7 +277,7 @@ class Trader:
             self.close()
         e.connect("activate", save)
         row.pack_start(e, True, True, 0)
-        row.pack_end(btn("Done", "green", save), False, False, 0)
+        row.pack_end(btn("LFG", "green", save), False, False, 0)
         box.pack_start(row, False, False, 0)
         self.reveal(m, self.geo.x + self.geo.width - 380 - 24, self.geo.y + 108)
         e.grab_focus()
@@ -303,12 +303,12 @@ class Trader:
         liq, price = max(x[2] for x in old), max(x[1] for x in old)
         why = None
         if liq >= 2000 and c["liq"] < liq * (1 - DRAIN):
-            why = f"Money in the pool fell from {feed.usd(liq)} to {feed.usd(c['liq'])}."
+            what, why = "might be a rug", f"Liquidity fell from {feed.usd(liq)} to {feed.usd(c['liq'])}."
         elif price and c["price"] < price * (1 - CRASH):
-            why = f"Price fell {(1 - c['price'] / price):.0%} in under three minutes."
+            what, why = "is getting jeeted", f"Down {(1 - c['price'] / price):.0%} in under three minutes."
         if why:
             self.alarmed[ca] = now
-            self.tell(f"{c['symbol']} is dumping", f"{why} Market cap is {feed.usd(c['mc'])} now.", ca, c["image"], urgent=True)
+            self.tell(f"{c['symbol']} {what}", f"{why} Now at {feed.usd(c['mc'])}.", ca, c["image"], urgent=True)
 
     # ---- bags: what a public address holds
     def poll_bags(self):
@@ -320,7 +320,7 @@ class Trader:
                 if r is not None:
                     self.bag, self.bag_state = r, ""
                 elif not self.bag:
-                    self.bag_state = "Can't read the wallet right now. Trying again."
+                    self.bag_state = "Can't read your bags right now. Trying again."
                 if self.tab == "Bags":
                     self.fill_card()
             thread(lambda: feed.bags(mine), got)
@@ -329,7 +329,7 @@ class Trader:
     def ask_wallet(self):
         m, box = self.window("wallet", 400, 10)
         box.set_spacing(10)
-        say = lab("Paste a public address. PumpOS can look, it can't touch: there is nothing to sign and nothing to connect.", "small", "mid")
+        say = lab("Paste your public address. PumpOS can only look at your bags. Nothing to sign, nothing to connect.", "small", "mid")
         say.set_line_wrap(True)
         say.set_max_width_chars(48)
         for k in (lab("Your bags", "big"), say):
@@ -370,7 +370,7 @@ class Trader:
 
     def saved_wallets(self):
         feed.store("wallets.json", self.wallets)
-        self.bag, self.bag_state, self.tab = None, "Reading the wallet\u2026", "Bags"
+        self.bag, self.bag_state, self.tab = None, "Counting your bags\u2026", "Bags"
         self.close()
         self.fill_card()
         self.poll_bags()
@@ -407,7 +407,7 @@ class Trader:
             for f in live[:8]:
                 age, curve = int((time.time() - f["born"]) / 60), feed.curve(f["c"])
                 self.hot.append({**f["c"], "image": f["c"]["image"], "note": f"{age}m old" + (f", curve {curve:.0f}%" if curve is not None else ", bonded" if f["c"]["dex"] == "pumpswap" else "")})
-            if self.tab == "New":
+            if self.tab == "Fresh":
                 self.fill_card()
         thread(work, done)
         return True
@@ -430,12 +430,12 @@ class Trader:
             goal = w.get("goal", 0)
             if goal and ((c["mc"] >= goal) if w.get("up") else (c["mc"] <= goal)):
                 w["goal"], w["mark"] = 0, c["mc"]
-                self.tell(f"{w['symbol']} hit {feed.usd(goal)}", f"Market cap is {feed.usd(c['mc'])} now.", ca, w.get("image", ""))
+                self.tell(f"{w['symbol']} hit {feed.usd(goal)}" + (". LFG" if w.get("up") else ". Pain"), f"Now at {feed.usd(c['mc'])}.", ca, w.get("image", ""))
             elif not w.get("mark"):
                 w["mark"] = c["mc"]
             elif abs(c["mc"] / w["mark"] - 1) >= MOVE:
                 move, w["mark"] = (c["mc"] / w["mark"] - 1) * 100, c["mc"]
-                self.tell(f"{w['symbol']} {feed.pct(move)}", f"Market cap is {feed.usd(c['mc'])} now.", ca, w.get("image", ""))
+                self.tell(f"{w['symbol']} is {'pumping' if move > 0 else 'getting jeeted'} {feed.pct(move)}", f"Now at {feed.usd(c['mc'])}.", ca, w.get("image", ""))
         feed.store("watch.json", self.watch)
         if self.tab == "Watch":
             self.fill_card()
@@ -494,7 +494,7 @@ class Trader:
             self.fill_card()
         if self.conf["bonded"] and time.time() - self.last_bond > 30:
             self.last_bond = time.time()
-            self.tell(f"{c['symbol']} just bonded", f"{c['name']} is at {feed.usd(c['mc'])}.", c["ca"], c["image"])
+            self.tell(f"{c['symbol']} just bonded. LFG", f"{c['name']} is at {feed.usd(c['mc'])}.", c["ca"], c["image"])
 
     # ---- callouts
     def callout_last(self):
@@ -520,7 +520,7 @@ class Trader:
         pic.set_size_request(608, 342)
         row = Gtk.Box(spacing=8)
         row.get_style_context().add_class("in")
-        e = Gtk.Entry(placeholder_text="Your line", max_length=100)
+        e = Gtk.Entry(placeholder_text="Shill it in one line", max_length=100)
         for w in (title, pic, row):
             w.set_margin_start(16)
             w.set_margin_end(16)
@@ -553,12 +553,12 @@ class Trader:
                 self.own = c["ca"]
                 self.clip.set_text(line or c["symbol"], -1)
             web(feed.coin_url(c["ca"]))
-            self.tell("Callout ready", "The card is copied. Paste it on the coin page." if picture else "Your line is copied. Paste it on the coin page.", c["ca"], c["image"])
+            self.tell("Callout cooked", "Card copied. Paste it on the coin page and send it." if picture else "Line copied. Paste it on the coin page and send it.", c["ca"], c["image"])
             self.close()
         e.connect("changed", typed)
         e.connect("activate", lambda *_: finish(True))
         row.pack_start(e, True, True, 0)
-        row.pack_end(btn("Copy card and open", "green", lambda: finish(True)), False, False, 0)
+        row.pack_end(btn("Copy card and go", "green", lambda: finish(True)), False, False, 0)
         row.pack_end(btn("Copy line", "ghost", lambda: finish(False)), False, False, 0)
         pack(box, title, pic, row)
         self.reveal(m, self.geo.x + (self.geo.width - 640) / 2, self.geo.y + 120)
@@ -659,5 +659,5 @@ class Trader:
                 os.chmod(f, 0o755)
             subprocess.run(["gio", "set", "-t", "string", f, "metadata::xfce-exe-checksum", hashlib.sha256(body.encode()).hexdigest()])
             return True
-        thread(work, lambda ok: ok and self.tell(f"{c['symbol']} is an app now", "It is on your desktop and in Apps.", ca, c["image"]))
+        thread(work, lambda ok: ok and self.tell(f"{c['symbol']} is an app now", "On your desktop and in Apps. Don't jeet it.", ca, c["image"]))
         self.close()
