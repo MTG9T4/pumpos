@@ -3,7 +3,7 @@
 buttons, app icons and installer art. Usage: generate.py <root> <grubdir> <fontdir>"""
 import math, os, random, subprocess, sys, wave, array
 from concurrent.futures import ThreadPoolExecutor
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT, GRUB, FONTS = sys.argv[1:4]
 BG, CARD, MUTED, LINE = "#0e0f11", "#16181b", "#1e2024", "#2e3137"
@@ -149,7 +149,7 @@ def curve():
             f'<polyline points="{line}" fill="none" stroke="{GREEN}" stroke-width="7" stroke-linecap="round" opacity=".9"/>')
 
 svg("usr/share/backgrounds/pumpos/bonding",
-    dots() + '<circle cx="1620" cy="1020" r="1250" fill="url(#gl)"/>' + curve() + pill(1620, 1040, 1020, 440, 45, "w"), W, H, W)
+    dots() + '<circle cx="1620" cy="1020" r="1250" fill="url(#gl)"/>' + curve(), W, H, W)
 
 random.seed(7)
 def candles():
@@ -332,4 +332,18 @@ chime()
 
 with ThreadPoolExecutor() as ex:
     list(ex.map(render, jobs))
+
+# ---------- the 3D pill on the main wallpaper. pill3d.py renders it: that takes a while and needs numpy, so the result is kept here
+def hero():
+    f = path("usr/share/backgrounds/pumpos/bonding.png")
+    wall, cap = Image.open(f).convert("RGBA"), Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "pill3d.png"))
+    x, y = 1620 - cap.width // 2, 1040 - cap.height // 2
+    dark = Image.new("RGBA", cap.size, "#000000")
+    dark.putalpha(cap.getchannel("A").point(lambda a: int(a * .62)))
+    shade = Image.new("RGBA", wall.size, (0, 0, 0, 0))
+    shade.paste(dark, (x + 28, y + 92))
+    wall.alpha_composite(shade.filter(ImageFilter.GaussianBlur(68)))
+    wall.alpha_composite(cap, (x, y))
+    wall.convert("RGB").save(f)
+hero()
 print(f"drew {len(jobs)} pictures plus splash, menu and frames")
