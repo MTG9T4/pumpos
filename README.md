@@ -19,12 +19,11 @@ Free. Open source. Boots from a USB stick in front of whatever you run now.
 
 ## CA
 
-<!-- CA: replace the line inside the code block below, then delete the sentence under it -->
 ```
-dropping soon
+8sXX2spQsTpHcVtMPSSDAgQDq9gd5CZBRtCYGkGxpump
 ```
 
-There is no PumpOS coin yet. When there is, its CA goes here first. Until then, any "PumpOS" coin you see is a vamp.
+**[The PumpOS coin on pump.fun](https://pump.fun/coin/8sXX2spQsTpHcVtMPSSDAgQDq9gd5CZBRtCYGkGxpump)**. This is the only one. Any other "PumpOS" CA is a vamp. PumpOS stays free with or without the coin.
 
 ## Why switch
 
