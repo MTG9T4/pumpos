@@ -2,6 +2,7 @@
 """The PumpOS desktop shell: top bar, live ticker, search, app grid and the coin card."""
 import json
 import os
+import subprocess
 import sys
 
 sys.path.insert(0, "/usr/lib/pumpos")
@@ -70,11 +71,14 @@ CSS = b"""
 #card .line { background: #1e2024; min-height: 1px; }
 #card row { border-radius: 10px; padding: 7px 8px; } #card row:hover { background: #16181b; }
 .name { font-size: 14px; font-weight: 500; } .small { font-size: 12px; }
-#card .tab { color: #9196a1; font-size: 13px; font-weight: 500; padding: 4px 0 9px; margin-right: 18px; border-radius: 0; border-bottom: 2px solid transparent; }
+#card .tab { color: #9196a1; font-size: 13px; font-weight: 500; padding: 4px 0 9px; margin-right: 15px; border-radius: 0; border-bottom: 2px solid transparent; }
 #card .tab:hover { color: #ebebeb; } #card .tab.on { color: #fff; border-bottom-color: #fff; }
 .big { font-size: 20px; font-weight: 600; } .warn { color: #ffe666; }
 #modal .box { background: #16181b; border-radius: 12px; padding: 10px 14px; }
 #modal .in entry { min-height: 38px; font-size: 14px; }
+#card .addw { background: #1e2024; color: #ebebeb; border-radius: 10px; padding: 0 12px; min-height: 30px; font-size: 12px; font-weight: 500; }
+#card .addw:hover { background: #26292e; }
+#modal .plain { padding: 0; } #modal .plain:hover label { color: #fff; }
 #pop button { color: #ebebeb; font-size: 14px; padding: 9px 12px; border-radius: 8px; } #pop button:hover { background: #1e2024; }
 """
 
@@ -82,7 +86,7 @@ CSS = b"""
 class Shell(Trader, Gtk.Application):
     def __init__(self):
         super().__init__(application_id="fun.pumpos.Shell", flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
-        self.conf = {"live": True, "card": True, "clip": True, "bonded": True}
+        self.conf = {"live": True, "card": True, "clip": True, "bonded": True, "warm": os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") > 5.5e9}
         try:
             with open(CONF) as f:
                 self.conf.update(json.load(f))
@@ -97,6 +101,10 @@ class Shell(Trader, Gtk.Application):
             self.build()
         if "--search" in args:
             self.toggle("search", self.open_search)
+        elif "--tile" in args:
+            self.tile(args[-1])
+        elif "--open" in args:
+            self.open_last()
         elif "--callout" in args:
             self.callout_last()
         elif "--coin" in args[:1] and len(args) == 2 and feed.CA.match(args[1]):
@@ -118,9 +126,43 @@ class Shell(Trader, Gtk.Application):
         scr.connect("monitors-changed", lambda *_: GLib.timeout_add(250, self.place))
         self.place()
         self.start_trader()
+        if self.conf["warm"]:
+            GLib.timeout_add_seconds(4, self.warm)
         self.refresh()
         GLib.timeout_add_seconds(60, self.refresh)
         GLib.timeout_add(33, self.scroll)
+
+    def tile(self, side):
+        """Snap the active window to half the screen, or fill it. Chart left, chat right."""
+        w, g = Gdk.Screen.get_default().get_active_window(), self.geo
+        if not w or w.get_type_hint() in (Gdk.WindowTypeHint.DOCK, Gdk.WindowTypeHint.DESKTOP):
+            return
+        if side == "up":
+            w.maximize()
+            return
+        w.unmaximize()
+        x = g.x + (g.width // 2 if side == "right" else 0)
+        y, h = g.y + BAR_H + TICK_H, g.height - BAR_H - TICK_H - FOOT_H
+        def go():
+            # ask the X server, because GDK keeps old sizes for other programs' windows
+            def edges(prop):
+                r = subprocess.run(["xprop", "-id", str(w.get_xid()), prop], capture_output=True, text=True).stdout
+                return [int(n) for n in r.split("=")[1].split(",")] if "=" in r else [0] * 4
+            fl, fr, ft, fb = edges("_NET_FRAME_EXTENTS")
+            # Firefox and some others draw their own frame, with an invisible shadow around it
+            sl, sr, st, sb = edges("_GTK_FRAME_EXTENTS")
+            w.move_resize(x - sl, y - st, g.width // 2 - fl - fr + sl + sr, h - ft - fb + st + sb)
+            return False
+        # Firefox restores its own old size a moment after leaving full size, so set it again
+        for wait in (150, 500, 900):
+            GLib.timeout_add(wait, go)
+
+    def warm(self):
+        """Have pump.fun open and minimized, so the first coin of the day is instant too."""
+        if subprocess.run(["pgrep", "-u", str(os.getuid()), "-f", "firefox-esr"], stdout=subprocess.DEVNULL).returncode:
+            subprocess.Popen(["firefox-esr"], env={**os.environ, "PUMPOS_WARM": "1"}, start_new_session=True,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return False
 
     def save(self):
         os.makedirs(os.path.dirname(CONF), exist_ok=True)
@@ -270,7 +312,7 @@ class Shell(Trader, Gtk.Application):
         head.set_border_width(12)
         self.tabs, self.tab = Gtk.Box(), "Trending"
         self.tabs.set_margin_start(14)
-        for t in ("Trending", "Bonded", "Watchlist"):
+        for t in ("Trending", "New", "Bonded", "Watch", "Bags"):
             b = btn(t, "tab", lambda t=t: self.pick_tab(t))
             b.name_ = t
             self.tabs.pack_start(b, False, False, 0)
@@ -285,7 +327,13 @@ class Shell(Trader, Gtk.Application):
         self.empty.set_justify(Gtk.Justification.CENTER)
         self.empty.set_margin_top(18)
         self.empty.set_margin_bottom(24)
-        pack(col, head, self.tabs, line, self.rows, self.empty)
+        self.bagbar = Gtk.Box()
+        self.total = lab("", "small", "mid")
+        self.addb = btn("Add wallet", "addw", self.ask_wallet)
+        self.bagbar.pack_start(self.total, True, True, 0)
+        self.bagbar.pack_end(self.addb, False, False, 0)
+        self.bagbar.set_border_width(12)
+        pack(col, head, self.tabs, line, self.rows, self.empty, self.bagbar)
         w.add(col)
         col.show_all()
 
@@ -301,7 +349,9 @@ class Shell(Trader, Gtk.Application):
             k.destroy()
         coins, hint = {"Trending": (self.coins[:6], "Waiting for internet"),
                        "Bonded": (self.bonds[:6], "Coins show up here the moment they bond."),
-                       "Watchlist": (self.watch_coins()[:8], "Copy any CA and press Watch.")}[self.tab]
+                       "New": (self.hot, "Listening for launches. The ones catching on show up here within a few minutes."),
+                       "Watch": (self.watch_coins()[:8], "Copy any CA and press Watch."),
+                       "Bags": ((self.bag or {}).get("coins", [])[:8], self.bag_state or ("No coins worth $1 or more here." if self.bag else "See what you hold, live, with an alarm if a coin gets dumped."))}[self.tab]
         if not self.conf["live"]:
             coins, hint = [], "Live prices are off."
         for c in coins:
@@ -312,6 +362,12 @@ class Shell(Trader, Gtk.Application):
         self.rows.show_all()
         self.empty.set_text(hint)
         self.empty.set_visible(not coins)
+        bags = self.tab == "Bags" and self.conf["live"]
+        self.bagbar.set_visible(bags)
+        if bags:
+            b = self.bag
+            self.total.set_text(f"{feed.usd(sum(c['value'] for c in b['coins']))} in coins, {b['sol']:.2f} SOL" if b else "")
+            self.addb.get_child().set_text("Wallets" if self.wallets else "Add wallet")
         self.show_card()
 
     def show_card(self):
@@ -319,10 +375,10 @@ class Shell(Trader, Gtk.Application):
         if not g or not self.conf["card"] or g.width < 1100 or g.height < 640:
             self.card.hide()
             return
-        self.card.set_size_request(310, -1)
-        self.card.resize(310, 1)
+        self.card.set_size_request(340, -1)
+        self.card.resize(340, 1)
         self.card.show()
-        self.card.move(g.x + g.width - 310 - 24, g.y + BAR_H + TICK_H + 24)
+        self.card.move(g.x + g.width - 340 - 24, g.y + BAR_H + TICK_H + 24)
 
     # ---- pop-ups
     def close(self):
@@ -368,11 +424,13 @@ class Shell(Trader, Gtk.Application):
                 add(name, lambda p=path: web(p))
         add("Deck", lambda: web("deck"))
         add("My calls", self.open_calls)
+        add("My wallets", self.ask_wallet)
         add("Terminal", lambda: run("xfce4-terminal"))
         add("Settings", lambda: run("xfce4-settings-manager"))
         add("Hide coin card" if self.conf["card"] else "Show coin card", lambda: self.flip("card"))
         add("Stop reading copied CAs" if self.conf["clip"] else "Read copied CAs", lambda: self.flip("clip"))
         add("Turn bonding alerts off" if self.conf["bonded"] else "Turn bonding alerts on", lambda: self.flip("bonded"))
+        add("Don't keep the browser ready" if self.conf["warm"] else "Keep the browser ready", lambda: self.flip("warm"))
         add("Turn live prices off" if self.conf["live"] else "Turn live prices on", lambda: self.flip("live"))
         add("About PumpOS", lambda: run("xfce4-terminal", "--hold", "-x", "pumpfetch"))
         a = self.more.get_allocation()

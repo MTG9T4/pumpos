@@ -18,6 +18,7 @@ HELP = f"""{bold(green('pump'))}  coins and software from the terminal
   pump trending            pump.fun coins people are trading this hour
   pump search <word>       find a coin by name or ticker
   pump coin <CA>           price, market cap and safety checks for one coin
+  pump bags [address]      what a public wallet address holds
   pump calls               your callouts and how each one did
   pump open [CA]           open pump.fun, or one coin on it
   pump get <app>           install software
@@ -70,6 +71,16 @@ def main(a):
             except (OSError, ValueError):
                 print(dim("  Checks are not available right now."))
             print(f"\n  {feed.coin_url(c['ca'])}\n")
+        elif cmd == "bags":
+            mine = rest[:1] or feed.load("wallets.json", [])
+            if not mine:
+                return fail("Add a public address in the Bags tab, or type it after pump bags.")
+            if not all(feed.is_ca(w) for w in mine):
+                return fail("That is not a public wallet address.")
+            b = feed.bags(mine)
+            for c in b["coins"][:25]:
+                print(f"  {bold(f'{c['symbol']:<15}')}{feed.usd(c['value']):>9}{(green if c['change'] >= 0 else red)(f'{feed.pct(c['change']):>10}')}  {dim(c['ca'])}")
+            print(f"\n  {feed.usd(sum(c['value'] for c in b['coins']))} in coins, {b['sol']:.2f} SOL\n")
         elif cmd == "calls":
             calls = feed.load("calls.json", [])
             if not calls:

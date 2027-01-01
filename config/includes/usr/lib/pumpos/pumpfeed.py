@@ -1,7 +1,8 @@
 """Live pump.fun coins for the PumpOS shell and the `pump` command.
 
-Reads public, keyless APIs: GeckoTerminal (trending), DexScreener (search and prices),
-RugCheck (coin checks). They get the coin's address or the search word, never a wallet key. Names come from strangers, so they are cleaned here."""
+Reads public, keyless APIs: GeckoTerminal (trending, charts), DexScreener (search and prices),
+RugCheck (coin checks) and Solana's public RPC (what a public wallet address holds).
+They get a coin's address, a search word or a public address, never a private key. Names come from strangers, so they are cleaned here."""
 import json
 import os
 import re
@@ -10,9 +11,14 @@ import urllib.parse
 import urllib.request
 
 CA = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
-DEXES = ("pumpswap", "pump-fun")
+DEXES = ("pumpswap", "pump-fun")    # GeckoTerminal's names
+OURS = ("pumpswap", "pumpfun")      # DexScreener's
 GECKO = "https://api.geckoterminal.com/api/v2/networks/solana"
 DEXS = "https://api.dexscreener.com"
+
+
+FAKE = 150
+IMAGES = {}    # pictures GeckoTerminal knows and DexScreener does not
 
 
 def get(url, limit=4_000_000):
@@ -90,7 +96,12 @@ def trending(n=12):
                 continue
             if num(a["transactions"]["h1"].get("buyers")) < 20 or num(a.get("reserve_in_usd")) < 3000:
                 continue
+            # real coins measured 3 to 13 times their pool, fakes 279 and 1403: past 150 the market cap is made up
+            if num(a.get("market_cap_usd") or a.get("fdv_usd")) > FAKE * num(a.get("reserve_in_usd")):
+                continue
             seen.add(ca)
+            if tok.get("image_url"):
+                IMAGES[ca] = tok["image_url"]
             out.append({"ca": ca, "name": clean(tok.get("name")), "symbol": clean(tok.get("symbol"), 14),
                         "price": num(a["base_token_price_usd"]), "mc": num(a.get("market_cap_usd") or a.get("fdv_usd")),
                         "change": num(a["price_change_percentage"].get("h1")), "volume": num(a["volume_usd"].get("h1")),
@@ -110,13 +121,14 @@ def search(q, n=6):
         if p.get("chainId") != "solana" or p.get("dexId") not in ("pumpswap", "pumpfun") or not CA.match(c["ca"]):
             continue
         # an empty pool can show any market cap, so a name search skips coins with no money or trades
-        if not CA.match(q) and c["liq"] < 500 and c["volume"] < 50:
+        if not CA.match(q) and (c["liq"] < 500 and c["volume"] < 50 or c["dex"] == "pumpswap" and c["mc"] > FAKE * c["liq"]):
             continue
         if c["ca"] not in best or best[c["ca"]]["liq"] < c["liq"]:
             best[c["ca"]] = c
     return sorted(best.values(), key=lambda c: -c["volume"])[:n]
 
 
+WSOL = "So11111111111111111111111111111111111111112"
 _B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 
 
@@ -138,12 +150,34 @@ def find_ca(text):
     return found.pop() if len(found) == 1 else None
 
 
+SOL = {"usd": 0.0}    # learned from any pair quoted in SOL
+
+
+def _better(a, b):
+    """Is pool a a better source than b? pump.fun's own pools always win: anyone can open a pool
+    elsewhere and make it show any price."""
+    return (a["dex"] in OURS, a["liq"]) > (b["dex"] in OURS, b["liq"])
+
+
 def _pair(p):
     t = p.get("baseToken", {})
+    if (p.get("quoteToken") or {}).get("address") == WSOL and num(p.get("priceNative")) and num(p.get("priceUsd")):
+        SOL["usd"] = num(p["priceUsd"]) / num(p["priceNative"])
     return {"ca": t.get("address", ""), "name": clean(t.get("name")), "symbol": clean(t.get("symbol"), 14),
             "liq": num((p.get("liquidity") or {}).get("usd")), "price": num(p.get("priceUsd")),
             "mc": num(p.get("marketCap") or p.get("fdv")), "change": num((p.get("priceChange") or {}).get("h1")),
-            "volume": num((p.get("volume") or {}).get("h1")), "image": (p.get("info") or {}).get("imageUrl") or ""}
+            "volume": num((p.get("volume") or {}).get("h1")), "image": (p.get("info") or {}).get("imageUrl") or IMAGES.get(t.get("address"), ""),
+            "pair": p.get("pairAddress") or "", "dex": p.get("dexId") or "", "sol": num(p.get("priceNative")) * 1e9 if (p.get("quoteToken") or {}).get("address") == WSOL else 0,
+            "day": num((p.get("volume") or {}).get("h24")), "born": num(p.get("pairCreatedAt")) / 1000}
+
+
+def curve(c):
+    """How far a coin is along pump.fun's bonding curve, 0 to 100, or None once it has bonded.
+    The curve starts at 30 virtual SOL and ends 85 later; market cap in SOL is v*v/32.19.
+    Coins paired with something other than SOL have no "sol", so nothing is claimed about them."""
+    if c.get("dex") != "pumpfun" or not c.get("sol"):
+        return None
+    return max(0.0, min(99.0, ((c["sol"] * 32.19) ** .5 - 30) / 85 * 100))
 
 
 def prices(cas):
@@ -151,7 +185,7 @@ def prices(cas):
     best = {}
     for p in json.loads(get(f"{DEXS}/tokens/v1/solana/{','.join(list(cas)[:30])}")):
         c = _pair(p)
-        if c["ca"] in cas and (c["ca"] not in best or best[c["ca"]]["liq"] < c["liq"]):
+        if c["ca"] in cas and (c["ca"] not in best or _better(c, best[c["ca"]])):
             best[c["ca"]] = c
     return best
 
@@ -178,6 +212,62 @@ def checks(ca):
         out.insert(0, ("RugCheck says", "Rugged", "down"))
     meta = j.get("tokenMeta") or {}
     return {"rows": out, "name": clean(meta.get("name")), "symbol": clean(meta.get("symbol"), 14)}
+
+
+def twins(c):
+    """Other live coins with the same ticker. Returns (how many, the busiest one that beats c, or None).
+    Ranked by a day's trading, because an empty pool can show any market cap."""
+    best = {}
+    for p in json.loads(get(f"{DEXS}/latest/dex/search?q={urllib.parse.quote(c['symbol'])}")).get("pairs") or []:
+        o = _pair(p)
+        if p.get("chainId") == "solana" and CA.match(o["ca"]) and o["symbol"].lower() == c["symbol"].lower() and o["liq"] >= 1000 and o["day"] >= 500:
+            if o["ca"] not in best or best[o["ca"]]["day"] < o["day"]:
+                best[o["ca"]] = o
+    best.pop(c["ca"], None)
+    top = max(best.values(), key=lambda o: o["day"], default=None)
+    return len(best), top if top and top["day"] > c.get("day", 0) * 1.5 else None
+
+
+def chart(pair):
+    """Closing prices for the last hour, one a minute, oldest first."""
+    if not CA.match(pair or ""):
+        return []
+    rows = json.loads(get(f"{GECKO}/pools/{pair}/ohlcv/minute?aggregate=1&limit=60"))["data"]["attributes"]["ohlcv_list"]
+    return [num(r[4]) for r in sorted(rows)]
+
+
+RPC = "https://api.mainnet-beta.solana.com"
+TOKEN_PROGRAMS = ("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA")
+
+
+def _rpc(method, params):
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode()
+    req = urllib.request.Request(RPC, body, {"Content-Type": "application/json", "User-Agent": "PumpOS/1.1"})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        j = json.loads(r.read(20_000_000))
+    if "result" not in j:
+        raise OSError("rpc refused")
+    return j["result"]["value"]
+
+
+def bags(wallets):
+    """What public addresses hold: coins worth $1 or more that could be sold, biggest first, and SOL."""
+    held, sol = {}, 0.0
+    for w in wallets:
+        sol += num(_rpc("getBalance", [w])) / 1e9
+        for prog in TOKEN_PROGRAMS:
+            for a in _rpc("getTokenAccountsByOwner", [w, {"programId": prog}, {"encoding": "jsonParsed"}]):
+                i = a["account"]["data"]["parsed"]["info"]
+                n = num(i["tokenAmount"].get("uiAmountString"))
+                if n > 0 and num(i["tokenAmount"].get("decimals")) > 0:
+                    held[i["mint"]] = held.get(i["mint"], 0) + n
+    now, cas = {}, [c for c in held if c != WSOL][:240]
+    for k in range(0, len(cas), 30):
+        now.update(prices(set(cas[k:k + 30])))
+    # airdropped scam coins have no money in their pool, so their "value" can't be sold
+    coins = [{**c, "amount": held[ca], "value": held[ca] * c["price"]} for ca, c in now.items()
+             if held[ca] * c["price"] >= 1 and c["liq"] >= 500 and c["day"] > 0]
+    return {"coins": sorted(coins, key=lambda c: -c["value"]), "sol": sol + held.get(WSOL, 0)}
 
 
 def parse_mc(s):

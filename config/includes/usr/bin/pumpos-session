@@ -3,11 +3,15 @@
 # Delete ~/.config/pumpos/sound to silence the start sound.
 conf="$HOME/.config/pumpos"
 mkdir -p "$conf"
-if [ ! -e "$conf/setup-1" ]; then
+if [ ! -e "$conf/setup-2" ]; then
   key() { xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/$1" -n -t string -s "$2"; }
   key Super_L "pump-shell --search"
   key '<Super>a' "pump-shell --apps"
   key '<Super>c' "pump-shell --callout"
+  key '<Super>b' "pump-shell --open"
+  key '<Super>Left' "pump-shell --tile left"
+  key '<Super>Right' "pump-shell --tile right"
+  key '<Super>Up' "pump-shell --tile up"
   key '<Super>e' thunar
   key '<Super>t' xfce4-terminal
   key Print xfce4-screenshooter
@@ -25,7 +29,7 @@ if [ ! -e "$conf/setup-1" ]; then
     cp /usr/share/applications/pumpos-install.desktop "$d" && chmod +x "$d"
     gio set -t string "$d" metadata::xfce-exe-checksum "$(sha256sum "$d" | cut -d' ' -f1)"
   fi
-  touch "$conf/setup-1"
+  touch "$conf/setup-2"
 fi
 [ -e "$conf/sound" ] && (sleep 2; paplay --volume=32000 /usr/share/sounds/pumpos/start.wav) >/dev/null 2>&1 &
 fails=0

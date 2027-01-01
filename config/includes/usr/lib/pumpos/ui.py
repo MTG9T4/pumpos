@@ -126,14 +126,44 @@ def coin_pic(url, px, im):
 
 
 def coin_row(c, px=34):
+    """One coin. 'note' replaces the ticker's second half, 'value' (what the user holds) replaces the market cap."""
     row = Gtk.Box(spacing=10)
     im = Gtk.Image()
     coin_pic(c["image"], px, im)
     left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-    pack(left, lab(c["name"] or c["symbol"], "name", width=19), lab(c["symbol"], "small", "dim", width=16))
+    under = c["symbol"] + (f" \u00b7 {c['note']}" if c.get("note") else "")
+    pack(left, lab(c["name"] or c["symbol"], "name", width=19), lab(under, "small", "dim", width=24))
     right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-    pack(right, lab(feed.usd(c["mc"]), "name", xalign=1), lab(feed.pct(c["change"]), "small", "up" if c["change"] >= 0 else "down", xalign=1))
+    pack(right, lab(feed.usd(c.get("value", c["mc"])), "name", xalign=1), lab(feed.pct(c["change"]), "small", "up" if c["change"] >= 0 else "down", xalign=1))
     pack(row, im)
     row.pack_start(left, True, True, 0)
     row.pack_end(right, False, False, 0)
     return row
+
+
+def spark(points, w, h):
+    """A one-hour price line, green when it ends higher than it started."""
+    area = Gtk.DrawingArea()
+    area.set_size_request(w, h)
+    lo, hi = min(points), max(points)
+    rgb = (.4, 1, .6) if points[-1] >= points[0] else (1, .4, .5)
+    def draw(_a, c):
+        W, H = area.get_allocated_width(), area.get_allocated_height()
+        xy = [(i * W / (len(points) - 1), H - 5 - (p - lo) / ((hi - lo) or 1) * (H - 10)) for i, p in enumerate(points)]
+        c.move_to(0, H)
+        for x, y in xy:
+            c.line_to(x, y)
+        c.line_to(W, H)
+        g = cairo.LinearGradient(0, 0, 0, H)
+        g.add_color_stop_rgba(0, *rgb, .25)
+        g.add_color_stop_rgba(1, *rgb, 0)
+        c.set_source(g)
+        c.fill()
+        c.move_to(*xy[0])
+        for x, y in xy[1:]:
+            c.line_to(x, y)
+        c.set_source_rgb(*rgb)
+        c.set_line_width(2)
+        c.stroke()
+    area.connect("draw", draw)
+    return area

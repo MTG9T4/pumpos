@@ -1,7 +1,8 @@
 """The parts of the shell made for traders.
 
 Copy a contract address in any app and the coin comes up with its checks. Watch coins and get
-told when they move. Hear about a coin when it bonds. Make a callout card and keep the record.
+told when they move, or when the money leaves. Add a public address and see your bags.
+See new launches that are catching on, and hear about a coin when it bonds. Make a callout card and keep the record.
 Pin a coin and it becomes an app on the desktop."""
 import hashlib
 import json
@@ -9,15 +10,20 @@ import os
 import subprocess
 import threading
 import time
+from collections import deque
 
 import gi
 gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
 gi.require_version("Notify", "0.7")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Notify  # noqa: E402
 import pumpfeed as feed  # noqa: E402
-from ui import btn, coin_pic, icon, lab, pack, pic_file, run, thread, web  # noqa: E402
+from ui import btn, coin_pic, icon, lab, pack, pic_file, run, spark, thread, web  # noqa: E402
 
 MOVE = 0.25          # tell the user when a watched coin moved this much since the last alert
+DRAIN = 0.40         # the pool lost this much of its money in three minutes: the coin may be getting rugged
+CRASH = 0.50         # or the price did
+HEAT = 45            # a launch counts as catching on from this market cap in SOL (they start at 28)
 LIVE_WS = "wss://pumpportal.fun/api/data"
 
 
@@ -27,10 +33,16 @@ class Trader:
         self.watch = feed.load("watch.json", {})
         self.calls = feed.load("calls.json", [])
         self.now, self.bonds, self.notes, self.last_ca, self.last_bond = {}, [], [], None, 0
+        self.past, self.alarmed = {}, {}
+        self.fresh, self.hot = deque(maxlen=500), []
+        self.wallets, self.bag, self.bag_state = feed.load("wallets.json", []), None, ""
         clip = self.clip = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
         clip.connect("owner-change", lambda *_: self.copied())
-        GLib.timeout_add_seconds(20, self.poll)
+        GLib.timeout_add_seconds(10, self.poll)
         self.poll()
+        GLib.timeout_add_seconds(45, self.poll_bags)
+        self.poll_bags()
+        GLib.timeout_add_seconds(20, self.poll_fresh)
         threading.Thread(target=self.listen, daemon=True).start()
 
     # ---- copy a CA anywhere
@@ -75,7 +87,50 @@ class Trader:
         facts.set_margin_start(16)
         facts.set_margin_end(16)
         pack(facts, lab("Checking\u2026", "small", "dim"))
-        state = {"c": c}
+        state = {"c": c, "deep": False}
+        line = Gtk.Box()
+        line.set_margin_start(16)
+        line.set_margin_end(16)
+        line.set_no_show_all(True)
+        extra = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
+        extra.set_margin_start(30)
+        extra.set_margin_end(30)
+        extra.set_no_show_all(True)
+
+        def fact(label, value, level, go=None):
+            r = Gtk.Box()
+            r.pack_start(lab(label, "small", "mid"), True, True, 0)
+            r.pack_end(btn(lab(value, "small", level), "plain", go) if go else lab(value, "small", level), False, False, 0)
+            extra.pack_start(r, False, False, 0)
+            extra.set_no_show_all(False)
+            extra.show_all()
+
+        def deeper(c):
+            """Once the numbers are in: the hour's chart, the curve, your bag and coins with the same ticker."""
+            if state["deep"] or "pair" not in c or not self.conf["live"]:
+                return
+            state["deep"] = True
+            done = feed.curve(c)
+            if done is not None:
+                fact("Bonding curve", f"{done:.0f}%", "up" if done >= 50 else "mid")
+            mine = next((b for b in (self.bag or {}).get("coins", []) if b["ca"] == ca), None)
+            if mine:
+                fact("You hold", feed.usd(mine["value"]), "sym")
+            def drawn(pts):
+                if pts and len(pts) > 4 and self.modal is m:
+                    line.pack_start(spark(pts, W - 34, 64), True, True, 0)
+                    line.set_no_show_all(False)
+                    line.show_all()
+            def same(r):
+                if not r or self.modal is not m:
+                    return
+                n, top = r
+                if top:
+                    fact("Same ticker", f"A busier one exists, {feed.usd(top['mc'])} \u2192", "warn", lambda: self.coin_panel(top["ca"], top))
+                elif n:
+                    fact("Same ticker", f"{n} other{'s' if n > 1 else ''}, this is the busiest", "up")
+            thread(lambda: feed.chart(c["pair"]), drawn)
+            thread(lambda: feed.twins(c), same)
 
         def fill(c):
             if not c or self.modal is not m:
@@ -94,6 +149,7 @@ class Trader:
             ctx.add_class("up" if c["change"] >= 0 else "down")
             if c["image"]:
                 coin_pic(c["image"], 52, im)
+            deeper(c)
 
         def checked(r):
             if self.modal is not m:
@@ -114,7 +170,7 @@ class Trader:
 
         def need(fn):
             return lambda: state["c"] and fn(state["c"])
-        big = btn("Open on pump.fun", "green", lambda: (self.close(), web(feed.coin_url(ca))))
+        big = btn("Open on pump.fun", "green", lambda: (self.close(), web(feed.coin_url(ca))), "Super+B")
         big.set_margin_start(16)
         big.set_margin_end(16)
         acts = Gtk.Box(spacing=8, homogeneous=True)
@@ -123,7 +179,7 @@ class Trader:
         for text, fn in (("Unwatch" if ca in self.watch else "Watch", need(self.toggle_watch)), ("Callout", need(self.callout)),
                          ("Pin", need(self.pin)), ("Copy", lambda: self.copy(ca))):
             acts.pack_start(btn(text, "ghost", fn), True, True, 0)
-        pack(box, top, facts, big, acts)
+        pack(box, top, line, facts, extra, big, acts)
         fill(c)
         g = self.geo
         x, y = g.x + g.width - W - 24, g.y + 84 + 24
@@ -148,7 +204,7 @@ class Trader:
         else:
             self.reveal(m, x, y)
         if self.conf["live"]:
-            if not c or "liq" not in c:
+            if not c or "pair" not in c:
                 thread(lambda: feed.prices({ca}).get(ca), lambda r: fill(r and {**r, "image": r["image"] or (state["c"] or {}).get("image", "")}))
             thread(lambda: feed.checks(ca), checked)
         else:
@@ -160,14 +216,16 @@ class Trader:
         self.close()
 
     # ---- notifications
-    def tell(self, title, body, ca, image=""):
+    def tell(self, title, body, ca, image="", urgent=False):
         def show(pb):
             n = Notify.Notification.new(title, GLib.markup_escape_text(body), None if pb else "pumpos")
             if pb:
                 n.set_image_from_pixbuf(pb)
             n.add_action("default", "Open", lambda *_: self.coin_panel(ca))
             n.add_action("open", "Open on pump.fun", lambda *_: web(feed.coin_url(ca)))
-            n.set_timeout(9000)
+            n.set_timeout(0 if urgent else 9000)
+            if urgent:
+                n.set_urgency(Notify.Urgency.CRITICAL)
             self.notes = self.notes[-9:] + [n]   # the buttons stop working if this is collected
             try:
                 n.show()
@@ -191,7 +249,7 @@ class Trader:
             self.watch[ca] = {k: c.get(k, 0) for k in ("ca", "name", "symbol", "mc", "change", "image")} | {"mark": c["mc"], "goal": 0}
             self.ask_goal(self.watch[ca])
         feed.store("watch.json", self.watch)
-        self.tab = "Watchlist"
+        self.tab = "Watch"
         self.fill_card()
 
     def ask_goal(self, w):
@@ -225,16 +283,146 @@ class Trader:
         e.grab_focus()
 
     def poll(self):
-        if self.watch and self.conf["live"]:
-            cas = list(self.watch)[-30:]
-            thread(lambda: feed.prices(set(cas)), self.priced)
+        """Every 10 seconds: prices for watched coins and the biggest bags."""
+        if self.conf["live"]:
+            held = [c["ca"] for c in (self.bag or {}).get("coins", [])[:15]]
+            cas = list(dict.fromkeys(held + list(self.watch)[::-1]))[:30]
+            if cas:
+                thread(lambda: feed.prices(set(cas)), self.priced)
         return True
+
+    def danger(self, c):
+        """Warn when a pool's money or a coin's price falls off a cliff within three minutes."""
+        ca, now = c["ca"], time.time()
+        h = self.past.setdefault(ca, deque(maxlen=30))
+        # a coin that bonds moves to a new pool, so only compare the same pool with itself
+        old = [x for x in h if now - x[0] <= 190 and x[3] == c["pair"]]
+        h.append((now, c["price"], c["liq"], c["pair"]))
+        if not old or now - self.alarmed.get(ca, 0) < 600:
+            return
+        liq, price = max(x[2] for x in old), max(x[1] for x in old)
+        why = None
+        if liq >= 2000 and c["liq"] < liq * (1 - DRAIN):
+            why = f"Money in the pool fell from {feed.usd(liq)} to {feed.usd(c['liq'])}."
+        elif price and c["price"] < price * (1 - CRASH):
+            why = f"Price fell {(1 - c['price'] / price):.0%} in under three minutes."
+        if why:
+            self.alarmed[ca] = now
+            self.tell(f"{c['symbol']} is dumping", f"{why} Market cap is {feed.usd(c['mc'])} now.", ca, c["image"], urgent=True)
+
+    # ---- bags: what a public address holds
+    def poll_bags(self):
+        if self.wallets and self.conf["live"]:
+            mine = list(self.wallets)
+            def got(r):
+                if mine != self.wallets:
+                    return
+                if r is not None:
+                    self.bag, self.bag_state = r, ""
+                elif not self.bag:
+                    self.bag_state = "Can't read the wallet right now. Trying again."
+                if self.tab == "Bags":
+                    self.fill_card()
+            thread(lambda: feed.bags(mine), got)
+        return True
+
+    def ask_wallet(self):
+        m, box = self.window("wallet", 400, 10)
+        box.set_spacing(10)
+        say = lab("Paste a public address. PumpOS can look, it can't touch: there is nothing to sign and nothing to connect.", "small", "mid")
+        say.set_line_wrap(True)
+        say.set_max_width_chars(48)
+        for k in (lab("Your bags", "big"), say):
+            k.set_margin_start(16)
+            k.set_margin_end(16)
+            box.pack_start(k, False, False, 0)
+        box.get_children()[0].set_margin_top(16)
+        row = Gtk.Box(spacing=8)
+        row.get_style_context().add_class("in")
+        e = Gtk.Entry(placeholder_text="Public wallet address")
+        def save(*_):
+            t = e.get_text().strip()
+            if feed.is_ca(t):
+                if t not in self.wallets:
+                    self.wallets.append(t)
+                self.saved_wallets()
+                return
+            e.set_text("")
+            secret = len(t) > 60 or len(t.split()) >= 12
+            say.set_text("That looks like a private key or seed phrase. PumpOS didn't keep it. Never paste it anywhere, and clear your clipboard."
+                         if secret else "That is not a wallet address.")
+        e.connect("activate", save)
+        row.pack_start(e, True, True, 0)
+        row.pack_end(btn("Add", "green", save), False, False, 0)
+        box.pack_start(row, False, False, 0)
+        for w in self.wallets:
+            r = Gtk.Box()
+            r.pack_start(lab(f"{w[:8]}\u2026{w[-8:]}", "small", "mid"), True, True, 0)
+            r.pack_end(btn("Remove", "ghost", lambda w=w: (self.wallets.remove(w), self.saved_wallets())), False, False, 0)
+            r.set_margin_start(16)
+            r.set_margin_end(16)
+            box.pack_start(r, False, False, 0)
+        for side in ("start", "end"):
+            getattr(row, f"set_margin_{side}")(16)
+        box.get_children()[-1].set_margin_bottom(16)
+        self.reveal(m, self.geo.x + self.geo.width - 400 - 24, self.geo.y + 108)
+        e.grab_focus()
+
+    def saved_wallets(self):
+        feed.store("wallets.json", self.wallets)
+        self.bag, self.bag_state, self.tab = None, "Reading the wallet\u2026", "Bags"
+        self.close()
+        self.fill_card()
+        self.poll_bags()
+
+    # ---- new launches that are catching on
+    def poll_fresh(self):
+        """Price the last half hour of launches. Nearly all never move, so drop those after three minutes."""
+        if not self.conf["live"]:
+            return True
+        now = time.time()
+        for f in [f for f in self.fresh if now - f["born"] > 1800 or (now - f["born"] > 180 and f["sol"] < HEAT)]:
+            self.fresh.remove(f)
+        ask = sorted((f for f in self.fresh if now - f["born"] > 25), key=lambda f: f["asked"])[:90]
+        for f in ask:
+            f["asked"] = now
+        if not ask:
+            return True
+        by = {f["ca"]: f for f in ask}
+        def work():
+            got, cas = {}, list(by)
+            for k in range(0, len(cas), 30):
+                got.update(feed.prices(set(cas[k:k + 30])))
+            return got
+        def done(got):
+            for ca, c in (got or {}).items():
+                if c["dex"] not in feed.OURS or c["born"] < by[ca]["born"] - 600:
+                    by[ca]["sol"] = 0    # not a new pump.fun coin after all
+                    continue
+                by[ca]["sol"] = c["sol"] or (c["mc"] / feed.SOL["usd"] if feed.SOL["usd"] else 0)
+                by[ca]["c"] = c
+            live = [f for f in self.fresh if f["sol"] >= HEAT and f.get("c") and f["c"]["volume"] >= 1000]
+            live.sort(key=lambda f: -f["c"]["volume"])
+            self.hot = []
+            for f in live[:8]:
+                age, curve = int((time.time() - f["born"]) / 60), feed.curve(f["c"])
+                self.hot.append({**f["c"], "image": f["c"]["image"], "note": f"{age}m old" + (f", curve {curve:.0f}%" if curve is not None else ", bonded" if f["c"]["dex"] == "pumpswap" else "")})
+            if self.tab == "New":
+                self.fill_card()
+        thread(work, done)
+        return True
+
+    def launched(self, j):
+        ca = str(j.get("mint", ""))
+        if feed.is_ca(ca):
+            self.fresh.append({"ca": ca, "born": time.time(), "asked": 0, "sol": feed.num(j.get("marketCapSol"))})
 
     def priced(self, got):
         if not got:
             return
         self.now.update(got)
         for ca, c in got.items():
+            self.danger(c)
             w = self.watch.get(ca)
             if not w or not c["mc"]:
                 continue
@@ -249,7 +437,7 @@ class Trader:
                 move, w["mark"] = (c["mc"] / w["mark"] - 1) * 100, c["mc"]
                 self.tell(f"{w['symbol']} {feed.pct(move)}", f"Market cap is {feed.usd(c['mc'])} now.", ca, w.get("image", ""))
         feed.store("watch.json", self.watch)
-        if self.tab == "Watchlist":
+        if self.tab == "Watch":
             self.fill_card()
 
     # ---- bonding, live
@@ -264,6 +452,7 @@ class Trader:
             try:
                 ws = websocket.create_connection(LIVE_WS, timeout=90)
                 ws.send(json.dumps({"method": "subscribeMigration"}))
+                ws.send(json.dumps({"method": "subscribeNewToken"}))
                 wait = 5
                 while self.conf["live"]:
                     try:
@@ -273,7 +462,11 @@ class Trader:
                         continue
                     if not raw:
                         break
-                    ca = str(json.loads(raw).get("mint", ""))
+                    j = json.loads(raw)
+                    if j.get("txType") == "create":
+                        GLib.idle_add(lambda j=j: (self.launched(j), False)[1])
+                        continue
+                    ca = str(j.get("mint", ""))
                     if feed.is_ca(ca):
                         threading.Thread(target=self.bonded_coin, args=(ca,), daemon=True).start()
                 ws.close()
@@ -308,6 +501,14 @@ class Trader:
         ca = self.last_ca[0] if self.last_ca else None
         if ca:
             thread(lambda: feed.prices({ca}).get(ca), lambda c: c and self.callout(c))
+        else:
+            self.open_search()
+
+    def open_last(self):
+        """Super+B: straight to the last copied coin's page."""
+        if self.last_ca:
+            self.close()
+            web(feed.coin_url(self.last_ca[0]))
         else:
             self.open_search()
 

@@ -12,7 +12,15 @@ PumpOS is a fan project. It is not made, endorsed or reviewed by pump.fun. All a
 
 ![A copied contract address opens the coin](docs/copied-ca.png)
 
-**Bonding alerts.** A notification when a coin bonds, with a button that opens it. The last ones stay in the Bonded tab on the desktop.
+The panel also shows the last hour's chart, how far the coin is along the bonding curve, and what you hold of it. If other coins use the same ticker, it says whether you copied the busiest one or a copycat.
+
+**Your bags, and an alarm.** Paste a public wallet address in the Bags tab. You see what each coin is worth now. If a coin you hold or watch loses 40% of the money in its pool, or half its price, within three minutes, an alert stays on screen until you close it. PumpOS checks every 10 seconds, so a faster rug can still beat it.
+
+**New launches that catch on.** PumpOS watches every launch and lists only the ones people are buying, with their age and place on the curve.
+
+**Bonding alerts.** A notification when a coin bonds, with a button that opens it. The last ones stay in the Bonded tab.
+
+**One key to the coin.** Press Super+B and the last coin you copied opens on pump.fun. On computers with 6 GB of memory or more, the browser waits minimized from login. That took a coin page from 1.7 to 0.4 seconds in our test.
 
 **A watchlist that talks.** Press Watch on any coin. You get a notification each time it moves 25%, and one more at a market cap you choose.
 
@@ -33,6 +41,7 @@ The top bar is pump.fun's own menu, with live coins under it. Firefox opens on p
 ```
 pump trending        pump.fun coins people are trading this hour
 pump coin <CA>       price, market cap and safety checks
+pump bags <address>  what a public wallet address holds
 pump calls           your callouts and how each one did
 pump get <app>       install software
 pump dump <app>      remove software
@@ -45,6 +54,8 @@ pump dump <app>      remove software
 | Super (the Windows key) | Search |
 | Super+A | Apps |
 | Super+C | Callout card for the last CA you copied |
+| Super+B | The last coin you copied, on pump.fun |
+| Super+Left, Super+Right | Snap a window to half the screen |
 | Super+T | Terminal |
 | Super+E | Files |
 
@@ -60,7 +71,7 @@ In a virtual machine, give it 4 GB of memory and 2 processors.
 
 ## Your wallet
 
-PumpOS has no wallet and never asks for a seed phrase or a private key. If a window in PumpOS asks for one, it is fake. Install your wallet extension yourself, from its official page.
+PumpOS has no wallet and never asks for a seed phrase or a private key. The Bags tab takes a public address, which can only be looked at. If you paste a private key there by mistake, PumpOS refuses it and doesn't save it. If a window in PumpOS asks for one, it is fake. Install your wallet extension yourself, from its official page.
 
 For real trading, install PumpOS and tick **Encrypt system**. The live stick forgets everything when you turn it off, and its password is public.
 
@@ -72,10 +83,11 @@ There is no account and no tracking. The shell calls these public services:
 
 | Service | What it gets | When |
 |---|---|---|
-| GeckoTerminal | nothing about you | every minute, for the ticker |
-| DexScreener | a coin address or your search word | when you copy, search or watch a coin |
+| GeckoTerminal | nothing about you, or a coin address | every minute for the ticker, and for a coin's chart |
+| DexScreener | coin addresses or your search word | when you copy, search, watch or hold a coin |
+| Solana's public RPC | the wallet address you add | every 45 seconds, only if you add one |
 | RugCheck | a coin address | when a coin opens |
-| PumpPortal | nothing about you | stays connected, for bonding alerts |
+| PumpPortal | nothing about you | stays connected, for launches and bonding alerts |
 
 Like any website, they see your IP address. PumpOS reads copied text on your computer and sends it only when it holds exactly one Solana address. A wallet address you copy looks the same as a coin address, so it is looked up too. Private keys are longer and never match. You can turn all of this off in the **More** menu.
 
