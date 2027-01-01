@@ -70,6 +70,8 @@ Seen remembers the last 40 coins you opened and got a pool for. Turning off Live
 
 **Moves** sits next to Runners. It shows the three biggest price moves either way across Watch, Bags and the last eight coins you opened in the past five minutes. Click one, or press Super, then F3 for up to eight. PumpOS can't see your browser tabs.
 
+![Moves next to the ticker, and the full list](docs/moves.png)
+
 Each move says how many seconds it covers, up to 65. It needs two prices from the same pool. Long gaps and old prices drop out. Hover for the CA and quote age. Watch shows the same short move when it has one, otherwise the hour. Search results are a snapshot. Press the function key again to refresh the list.
 
 ### An alarm for your bags
