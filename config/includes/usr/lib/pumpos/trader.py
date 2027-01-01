@@ -370,7 +370,7 @@ class Trader:
 
     def saved_wallets(self):
         feed.store("wallets.json", self.wallets)
-        self.bag, self.bag_state, self.tab = None, "Counting your bags\u2026", "Bags"
+        self.bag, self.bag_state, self.tab = None, "Counting your bags\u2026" if self.wallets else "", "Bags"
         self.close()
         self.fill_card()
         self.poll_bags()
@@ -485,7 +485,8 @@ class Trader:
                 c = None
             if c and c["mc"]:
                 break
-        if c and c["mc"]:
+        # coins paired with another coin report that other coin here, so the pool has to be new as well
+        if c and c["mc"] and c["dex"] == "pumpswap" and time.time() - c["born"] < 1800:
             GLib.idle_add(lambda: (self.bonded(c), False)[1])
 
     def bonded(self, c):
